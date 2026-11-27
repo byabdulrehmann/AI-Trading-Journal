@@ -5,9 +5,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client/api";
 import { useApp } from "@/lib/client/app-state";
 import { MEMORY_KINDS } from "@/lib/domain/types";
+import { useStored } from "@/lib/client/use-stored";
+import { Icon, ICONS } from "../Dropdown";
 import { Button, cx, inputClass } from "../ui";
 import { RichText } from "./RichText";
 import { useJarvisChat, type UiMessage } from "./useJarvisChat";
+import { useVoice } from "./useVoice";
 
 interface ActiveInfo {
   active: { provider: string; label: string; model: string; fallbackReason: string | null };
@@ -42,13 +45,25 @@ export function JarvisChat({
   compact?: boolean;
   onModelSwitched?: () => void;
 }) {
-  const { jarvisRequest, takeJarvisRequest, settings } = useApp();
+  const { jarvisRequest, takeJarvisRequest, settings, toast } = useApp();
   const { info, reload } = useActiveModel();
   const [draft, setDraft] = useState("");
   const [showShared, setShowShared] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const lastNonce = useRef<number | null>(null);
   const { messages, busy, meta, send, stop } = chat;
+  const [aloud, setAloud] = useStored("jarvis-read-aloud", "off");
+  const voice = useVoice(
+    useCallback(
+      (text: string) => {
+        void send(text);
+        setDraft("");
+      },
+      [send],
+    ),
+    useCallback((message: string) => toast({ message, tone: "error" }), [toast]),
+  );
+  const { speak, hush } = voice;
 
   // Requests from elsewhere in the app ("Review with Jarvis"); each is sent once,
   // even when effects run twice (React dev mode) or another chat view mounts.
@@ -73,8 +88,22 @@ export function JarvisChat({
     }
   }, [last, reload, onModelSwitched]);
 
+  // Reads a reply aloud once it has finished streaming here, never one loaded from history.
+  const streamingKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!last || last.role !== "assistant") return;
+    if (last.streaming) {
+      streamingKey.current = last.key;
+      return;
+    }
+    if (streamingKey.current !== last.key) return;
+    streamingKey.current = null;
+    if (aloud === "on" && last.content && !last.error) speak(last.content);
+  }, [last, aloud, speak]);
+
   const submit = () => {
     if (!draft.trim()) return;
+    hush();
     void send(draft);
     setDraft("");
   };
@@ -87,9 +116,25 @@ export function JarvisChat({
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
         <span className="min-w-0 truncate text-[13px] text-ink-soft">{active ? <>{active.label}, <span className="num">{active.model}</span></> : "Checking model…"}</span>
         {external === false && <span className="text-[12px] text-muted">Stays on this computer</span>}
-        <button type="button" onClick={() => setShowShared((s) => !s)} aria-expanded={showShared} className="ml-auto text-[12.5px] text-muted underline-offset-2 hover:text-ink hover:underline">
-          What&apos;s shared?
-        </button>
+        <div className="ml-auto flex items-center gap-3">
+          {voice.canSpeak && (
+            <button
+              type="button"
+              aria-pressed={aloud === "on"}
+              onClick={() => {
+                if (aloud === "on") hush();
+                setAloud(aloud === "on" ? "off" : "on");
+              }}
+              className={cx("inline-flex items-center gap-1.5 text-[12.5px] hover:text-ink pointer-coarse:py-2", aloud === "on" ? "text-ink" : "text-muted")}
+            >
+              <Icon d={ICONS.speaker} size={14} />
+              Read aloud{aloud === "on" ? ": on" : ""}
+            </button>
+          )}
+          <button type="button" onClick={() => setShowShared((s) => !s)} aria-expanded={showShared} className="text-[12.5px] text-muted underline-offset-2 hover:text-ink hover:underline">
+            What&apos;s shared?
+          </button>
+        </div>
       </div>
       {active?.fallbackReason && (
         <p className="border-b border-line bg-warn-soft px-4 py-2 text-[12.5px] text-ink">
@@ -157,7 +202,7 @@ export function JarvisChat({
           <textarea
             id="jarvis-input"
             rows={compact ? 2 : 3}
-            value={draft}
+            value={voice.listening && voice.heard ? voice.heard : draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
@@ -165,12 +210,29 @@ export function JarvisChat({
                 submit();
               }
             }}
-            placeholder="Ask about your trades, or type /models"
+            placeholder={voice.listening ? "Listening…" : "Ask about your trades, or type /models"}
             className={cx(inputClass, "h-auto min-h-10 resize-none py-2")}
             maxLength={4000}
           />
+          {voice.canListen && !busy && (
+            <Button
+              onClick={voice.listening ? voice.stopListening : voice.listen}
+              aria-pressed={voice.listening}
+              aria-label={voice.listening ? "Stop listening" : "Speak your question"}
+              title={voice.listening ? "Stop listening" : "Speak your question"}
+              className={cx("!px-2.5", voice.listening && "text-loss")}
+            >
+              <Icon d={ICONS.mic} />
+            </Button>
+          )}
           {busy ? (
-            <Button onClick={stop} aria-label="Stop generating">
+            <Button
+              onClick={() => {
+                hush();
+                stop();
+              }}
+              aria-label="Stop generating"
+            >
               Stop
             </Button>
           ) : (
@@ -179,7 +241,10 @@ export function JarvisChat({
             </Button>
           )}
         </div>
-        <p className="mt-1.5 text-[11.5px] text-muted">Reflective, educational only, not financial or psychological advice.</p>
+        <p className="mt-1.5 text-[11.5px] text-muted">
+          Reflective, educational only, not financial or psychological advice.
+          {voice.canListen && " Speaking uses your browser's speech service, which may send the audio to its maker to turn it into text."}
+        </p>
       </form>
     </div>
   );

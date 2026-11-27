@@ -5,6 +5,7 @@ import type { Memory, Settings, Trade } from "@/lib/domain/types";
 import { getTrade, listAccounts, listTrades } from "../repo/journal";
 import { listMemories } from "../repo/jarvis";
 import { positioning, type Positioning } from "../market/cot";
+import type { Hit } from "./rag";
 
 /**
  * Builds the minimum context Jarvis needs, limited by the user's sharing
@@ -47,6 +48,9 @@ export interface JarvisContext {
   patterns: PatternFinding[];
   recentTrades: ContextTrade[];
   focusTrade: ContextTrade | null;
+  /** Records the search found for this question: trades, and (with notes shared) journal days, notebook pages and playbooks. */
+  retrievedTrades: ContextTrade[];
+  retrievedRecords: { source: string; text: string }[];
   memories: Pick<Memory, "id" | "kind" | "content">[];
   hasSampleData: boolean;
   totalTrades: number;
@@ -56,6 +60,7 @@ export interface JarvisContext {
 }
 
 const RECENT_LIMIT = 25;
+const RECORD_CHARS = 700;
 
 function toContextTrade(t: Trade, currency: string, withNotes: boolean): ContextTrade {
   return {
@@ -79,7 +84,7 @@ function toContextTrade(t: Trade, currency: string, withNotes: boolean): Context
 }
 
 /** recentLimit: a small in-browser model gets fewer trades, so the instructions fit and it starts answering sooner. */
-export function buildContext(userId: number, settings: Settings, focusTradeId?: number | null, recentLimit = RECENT_LIMIT): JarvisContext {
+export function buildContext(userId: number, settings: Settings, focusTradeId?: number | null, recentLimit = RECENT_LIMIT, retrieved: Hit[] = []): JarvisContext {
   const { sharing, memoryEnabled, behaviouralInsights, coachingStyle } = settings.jarvis;
   const accounts = listAccounts(userId);
   // Sample trades count only while they're all there is, and the record says so.
@@ -99,6 +104,13 @@ export function buildContext(userId: number, settings: Settings, focusTradeId?: 
   const memories = memoryEnabled ? listMemories(userId, true).map(({ id, kind, content }) => ({ id, kind, content })) : [];
   const market = positioning(userId);
   const focus = focusTradeId ? getTrade(userId, focusTradeId) : null;
+  // retrieve() already honours the sharing level; trades are re-read so their figures match the journal.
+  const tradeIds = [...new Set(retrieved.filter((h) => h.kind === "trade" || h.kind === "trade_note").map((h) => Number(h.ref)))].filter((id) => id !== focus?.id);
+  const retrievedTrades = withTrades ? tradeIds.flatMap((id) => getTrade(userId, id) ?? []).map((t) => toContextTrade(t, currencyOf(t), withNotes)) : [];
+  const SOURCE = { journal: "journal day", note: "notebook page", playbook: "playbook" } as const;
+  const retrievedRecords = withNotes
+    ? retrieved.flatMap((h) => (h.kind === "journal" || h.kind === "note" || h.kind === "playbook" ? [{ source: `${SOURCE[h.kind]} ${h.ref}`, text: h.text.slice(0, RECORD_CHARS) }] : []))
+    : [];
 
   const disclosure = [
     `Summary metrics (counts, P&L totals, win rate, R statistics)${otherCurrencies.length ? ` for your ${currency} accounts only` : ""}`,
@@ -108,6 +120,9 @@ export function buildContext(userId: number, settings: Settings, focusTradeId?: 
       : "No individual trades (sharing set to metrics only)",
     memoryEnabled ? `${memories.length} active memory item(s)` : "No memories (memory turned off)",
     focus ? `The trade you asked about (#${focus.id})` : null,
+    retrievedTrades.length + retrievedRecords.length
+      ? `${retrievedTrades.length + retrievedRecords.length} of your records found for this question (${[retrievedTrades.length && "trades", retrievedRecords.length && "journal days, notebook pages or playbooks"].filter(Boolean).join(", ")}), searched on this computer`
+      : null,
     "Your coaching style preference and display name",
     "Public CFTC positioning and FRED macro scores, surprise scores from your economic calendar, and seasonality and trend from your MT5 daily prices",
   ].filter((x): x is string => x !== null);
@@ -127,6 +142,8 @@ export function buildContext(userId: number, settings: Settings, focusTradeId?: 
     patterns,
     recentTrades: withTrades ? trades.slice(0, recentLimit).map((t) => toContextTrade(t, currencyOf(t), withNotes)) : [],
     focusTrade: focus ? toContextTrade(focus, currencyOf(focus), withNotes) : null,
+    retrievedTrades,
+    retrievedRecords,
     memories,
     hasSampleData: trades.some((t) => t.source === "sample"),
     totalTrades: reported.length,

@@ -65,6 +65,14 @@ function compose(question: string, ctx: JarvisContext): string {
   if (/plan|rule|discipline/.test(q))
     return `${intro}Recorded: you answered the plan question on ${m.planSample} trades and marked ${pct(m.planAdherence)} of them as on plan.\n\nSuggestion: pick one rule to watch this week and note it in the plan field before each trade.${sampleNote}`;
 
+  if (ctx.retrievedTrades.length || ctx.retrievedRecords.length) {
+    const items = [
+      ...ctx.retrievedTrades.slice(0, 5).map((t) => `- [#${t.id}] ${t.side} ${t.symbol} on ${t.openedAt.slice(0, 10)}, ${t.pnl === null ? "still open" : money(t.pnl)}${t.setup ? `, setup ${t.setup}` : ""}`),
+      ...ctx.retrievedRecords.slice(0, 3).map((r) => `- ${r.source}: ${r.text.split("\n")[0].slice(0, 120)}`),
+    ];
+    return `${intro}Recorded: these records in your journal match your question:\n\n${items.join("\n")}\n\nSuggestion: open them side by side and compare what you planned with what happened.${sampleNote}`;
+  }
+
   const best = m.bestTradeId ? ` Best trade [#${m.bestTradeId}], worst [#${m.worstTradeId}].` : "";
   return `${intro}Recorded: across all ${m.closedTrades} closed trades in your journal (demo mode can't filter by date), net ${money(m.netPnl)} ${ctx.currency}, win rate ${pct(m.winRate)}, average ${m.avgR ?? "n/a"}R from ${m.rSample} trades with a stop.${best}\n\n${
     ctx.patterns[0] ? `Possible pattern: ${ctx.patterns[0].title.toLowerCase()} — see the Patterns page for the evidence.\n\n` : ""

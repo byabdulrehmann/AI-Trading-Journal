@@ -3,6 +3,7 @@ import { body, fail } from "@/lib/server/http";
 import { rateLimited, requireUser, type User } from "@/lib/server/auth";
 import { keyFor, withAiKey } from "@/lib/server/ai/key";
 import { buildContext } from "@/lib/server/ai/context";
+import { retrieve } from "@/lib/server/ai/rag";
 import { systemPrompt } from "@/lib/server/ai/prompt";
 import { findModels, getProvider, PROVIDERS, resolveActive, validateChoice } from "@/lib/server/ai/registry";
 import { ProviderError } from "@/lib/server/ai/types";
@@ -21,6 +22,9 @@ const HISTORY_LIMIT = 20;
 // A small in-browser model has a short memory (8K tokens) and reads slowly: give it less.
 const BROWSER_TRADES = 10;
 const BROWSER_HISTORY = 6;
+// Records searched out of the journal for each question.
+const RECORDS = 8;
+const BROWSER_RECORDS = 4;
 // One reply at a time per person. Accounts on the owner's shared key also get a ceiling per minute and per day;
 // with their own key, they pay for what they use.
 const PER_MINUTE = 30;
@@ -108,12 +112,17 @@ async function reply(userId: number, conversationId: number, focusTradeId: numbe
   const settings = getSettings(userId);
   const active = resolveActive(settings);
   const inBrowser = active.provider.id === "browser";
-  const context = buildContext(userId, settings, focusTradeId, inBrowser ? BROWSER_TRADES : undefined);
   const history = listMessages(conversationId, HISTORY_LIMIT)
     .filter((m) => m.provider !== "kestrel")
     .map((m) => ({ role: m.role, content: m.content }));
   // The API expects the conversation to start with a user turn.
   while (history.length && history[0].role !== "user") history.shift();
+  // A failed search costs the answer its extra records, never the answer itself.
+  const retrieved = await retrieve(userId, history.at(-1)?.content ?? "", settings.jarvis.sharing, inBrowser ? BROWSER_RECORDS : RECORDS).catch((err) => {
+    console.error("[jarvis] retrieval failed", err);
+    return [];
+  });
+  const context = buildContext(userId, settings, focusTradeId, inBrowser ? BROWSER_TRADES : undefined, retrieved);
 
   if (inBrowser) {
     // The browser writes the reply and saves it through POST /api/jarvis/conversations/[id].

@@ -46,3 +46,36 @@ test("free AI keys: each provider has its own form, a malformed key is refused b
   const res = await (await page.request.post("/api/jarvis/providers", { data: { provider: "groq", model: null } })).json();
   expect(res.message ?? res.error).toMatch(/Free AI keys/);
 });
+
+test("voice: a spoken question is sent, and with read-aloud on the reply is spoken", async ({ page }) => {
+  // No microphone or speakers in the test browser: stand-ins record what the chat asks of the speech APIs.
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__spoken = [];
+    w.SpeechRecognition = class {
+      onresult: ((e: object) => void) | null = null;
+      onend: (() => void) | null = null;
+      start() {
+        setTimeout(() => {
+          this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "How well have I stuck to my plans?" } }] });
+          this.onend?.();
+        }, 50);
+      }
+      stop() {}
+      abort() {}
+    };
+    speechSynthesis.speak = (u: SpeechSynthesisUtterance) => void (w.__spoken as string[]).push(u.text);
+  });
+  await page.request.post("/api/jarvis/providers", { data: { provider: "demo", model: null } });
+  await open(page, "/jarvis");
+  const aloud = page.getByRole("button", { name: /Read aloud/ });
+  await aloud.click();
+  await expect(aloud).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/may send the audio to its maker/)).toBeVisible();
+  await page.getByRole("button", { name: "Speak your question" }).click();
+  await expect(page.getByText("How well have I stuck to my plans?").last()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken.join(" ")), { timeout: 15_000 }).toMatch(/Demo mode/);
+  expect(await page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken.join(" "))).not.toMatch(/[*_#]/);
+  await aloud.click();
+  await expect(aloud).toHaveAttribute("aria-pressed", "false");
+});

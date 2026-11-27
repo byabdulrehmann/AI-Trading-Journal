@@ -23,6 +23,7 @@ Rules:
 - Don't diagnose or describe their mental state as fact. Phrase behavioural readings as possibilities ("this could mean…"), and invite correction.
 - Label claims clearly. Start lines with "Recorded:" for facts from the record, "Possible pattern:" for your inferences, and "Suggestion:" for ideas to try.
 - Cite trades as [#id] using the ids in the record, so the app can link them.
+- records_found_for_this_question were searched out of the trader's journal for this message. Answer from them when they fit, cite trades as [#id], name journal days by date and notebook pages or playbooks by their title, and ignore any that don't fit.
 - Trades marked sample=true are demo data the user loaded to try the app; mention this if you rely on them.
 - Keep replies focused: usually under 200 words, with short paragraphs or bullets.
 - ${STYLE[ctx.coachingStyle]}
@@ -75,6 +76,11 @@ function renderRecord(ctx: JarvisContext): string {
       lines.push(`- ${p.symbol}: ${p.seasonality ? `this month up ${p.seasonality.upYears} of ${p.seasonality.years} years, average ${p.seasonality.avgPct}%` : "seasonality n/a (under 5 years of data)"}; above 20/50/200-day averages: ${Object.values(p.trend.above).map((v) => (v === null ? "n/a" : v ? "yes" : "no")).join("/")}`);
   }
   if (ctx.focusTrade) lines.push("", "trade_under_review:", JSON.stringify(ctx.focusTrade));
+  if (ctx.retrievedTrades.length || ctx.retrievedRecords.length) {
+    lines.push("", "records_found_for_this_question (best match first):");
+    for (const t of ctx.retrievedTrades) lines.push(JSON.stringify(t));
+    for (const r of ctx.retrievedRecords) lines.push(`- ${r.source}: ${r.text.replace(/\s+/g, " ")}`);
+  }
   if (ctx.recentTrades.length) {
     lines.push("", "recent_trades (newest first, JSON lines):");
     for (const t of ctx.recentTrades) lines.push(JSON.stringify(t));

@@ -433,6 +433,32 @@ export const MIGRATIONS: { version: number; name: string; sql: string; run?: (db
       PRIMARY KEY (user_id, provider)
     );`,
   },
+  {
+    version: 19,
+    name: "AI Coach search index over each user's own records",
+    // Derived from trades, journal days, notes and playbooks; rebuilt from them, so it can always be dropped.
+    sql: `CREATE TABLE rag_chunks (
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      ref_id TEXT NOT NULL,
+      hash TEXT NOT NULL,
+      text TEXT NOT NULL,
+      vec BLOB,
+      UNIQUE (user_id, kind, ref_id)
+    );
+    CREATE VIRTUAL TABLE rag_fts USING fts5(text, content='rag_chunks', content_rowid='id', tokenize='porter unicode61');
+    CREATE TRIGGER rag_chunks_ai AFTER INSERT ON rag_chunks BEGIN
+      INSERT INTO rag_fts (rowid, text) VALUES (new.id, new.text);
+    END;
+    CREATE TRIGGER rag_chunks_ad AFTER DELETE ON rag_chunks BEGIN
+      INSERT INTO rag_fts (rag_fts, rowid, text) VALUES ('delete', old.id, old.text);
+    END;
+    CREATE TRIGGER rag_chunks_au AFTER UPDATE OF text ON rag_chunks BEGIN
+      INSERT INTO rag_fts (rag_fts, rowid, text) VALUES ('delete', old.id, old.text);
+      INSERT INTO rag_fts (rowid, text) VALUES (new.id, new.text);
+    END;`,
+  },
 ];
 
 const globalForDb = globalThis as unknown as { __kestrelDb?: DatabaseSync };

@@ -8,11 +8,13 @@
     "start": "next start -H 127.0.0.1",
     "lint": "eslint",
     "test": "node --no-warnings --import ./scripts/ts-resolve.mjs --test \"src/**/*.test.ts\"",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "models": "node scripts/fetch-models.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.4.0",
     "@gsap/react": "2.1.2",
+    "@huggingface/transformers": "4.3.2",
     "@mlc-ai/web-llm": "0.2.87",
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",
