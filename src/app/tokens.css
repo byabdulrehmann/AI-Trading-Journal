@@ -199,6 +199,8 @@
   --warn: #8a6100;
   --warn-soft: rgb(230 168 23 / 0.14);
   --radius-card: 24px;
+  --neu-hi: rgb(255 255 255 / 0.9);
+  --neu-lo: rgb(170 140 142 / 0.45);
   color: var(--ink);
   background: radial-gradient(120% 80% at 12% -10%, rgb(255 255 255 / 0.9), transparent 55%), radial-gradient(90% 70% at 100% 100%, rgb(220 160 166 / 0.4), transparent 60%), var(--canvas);
 }
@@ -223,22 +225,7 @@ html[data-site-theme="dark"] .auth-book {
   --loss-soft: rgb(226 137 155 / 0.12);
   --warn: #e6b35a;
   --warn-soft: rgb(230 179 90 / 0.12);
+  --neu-hi: rgb(255 255 255 / 0.04);
+  --neu-lo: rgb(0 0 0 / 0.6);
   background: radial-gradient(110% 80% at 15% -10%, rgb(200 30 45 / 0.18), transparent 55%), radial-gradient(90% 70% at 100% 100%, rgb(120 10 20 / 0.14), transparent 60%), var(--canvas);
 }
-/* The form sits on a pane of frosted glass. */
-.auth-pane {
-  border-radius: 28px;
-  padding: 32px;
-  background: rgb(255 255 255 / 0.5);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  backdrop-filter: blur(24px) saturate(1.6);
-  border: 1px solid rgb(45 15 18 / 0.07);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 40px 80px -36px rgb(70 20 25 / 0.45);
-}
-html[data-site-theme="dark"] .auth-pane {
-  background: rgb(255 255 255 / 0.05);
-  border-color: rgb(0 0 0 / 0.5);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 40px 80px -36px rgb(0 0 0 / 0.9);
-}
-.auth-pane input { border-radius: 12px; height: 42px; }
-.auth-pane button { border-radius: 999px; }
