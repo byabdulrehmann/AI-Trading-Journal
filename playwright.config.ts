@@ -34,6 +34,7 @@ export default defineConfig({
       KESTREL_DIST_DIR: ".next-e2e",
       KESTREL_DB_PATH: path.join(process.env.E2E_DATA_DIR, "kestrel.db"),
       ANTHROPIC_API_KEY: "",
+      JARVIS_FOREX_FACTORY: "off",
     },
   },
 });

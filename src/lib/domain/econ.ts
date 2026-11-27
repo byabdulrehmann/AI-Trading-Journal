@@ -2,7 +2,7 @@ import { z } from "zod";
 import { parseCsvRows } from "./csv";
 import { zoneInstant } from "./zone";
 
-/** Economic calendar events: entered by hand or imported from a CSV the user downloaded. Jarvis fetches none. */
+/** Economic calendar events: entered by hand, imported from a CSV, or read from Forex Factory's public weekly export. */
 export const IMPACTS = ["high", "medium", "low", "holiday"] as const;
 export type Impact = (typeof IMPACTS)[number];
 export const IMPACT_LABELS: Record<Impact, string> = { high: "High", medium: "Medium", low: "Low", holiday: "Holiday" };
@@ -19,6 +19,27 @@ export const EventInput = z.object({
   previous: z.string().trim().max(30).default(""),
 });
 export type EventData = z.output<typeof EventInput>;
+
+const FfRow = z.object({ title: z.string(), country: z.string(), date: z.string(), impact: z.string(), forecast: z.string().nullish(), previous: z.string().nullish() });
+
+/** The high-impact rows of Forex Factory's weekly calendar export, as calendar events. Rows that don't fit are skipped. */
+export function parseForexFactory(raw: unknown): EventData[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((r) => {
+    const row = FfRow.safeParse(r);
+    if (!row.success || row.data.impact !== "High") return [];
+    const ms = Date.parse(row.data.date);
+    const e = EventInput.safeParse({
+      at: Number.isFinite(ms) ? new Date(ms).toISOString() : "",
+      currency: row.data.country,
+      title: row.data.title.slice(0, 120),
+      impact: "high",
+      forecast: (row.data.forecast ?? "").slice(0, 30),
+      previous: (row.data.previous ?? "").slice(0, 30),
+    });
+    return e.success ? [e.data] : [];
+  });
+}
 
 const CODES = ["USD", "EUR", "GBP", "JPY", "AUD", "NZD", "CAD", "CHF", "CNY"];
 

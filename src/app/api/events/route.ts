@@ -2,7 +2,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/server/auth";
 import { body, fail, idParam, json } from "@/lib/server/http";
 import { EventInput } from "@/lib/domain/econ";
-import { createEvent, deleteAllEvents, eventsNearTrade, listEvents } from "@/lib/server/news";
+import { createEvent, deleteAllEvents, eventsNearTrade, listEvents, syncForexFactory } from "@/lib/server/news";
 
 /** ?tradeId= gives the events around one trade; ?from=&to= (ISO) a window; neither, everything. */
 export async function GET(req: Request) {
@@ -14,7 +14,8 @@ export async function GET(req: Request) {
     const events = id ? eventsNearTrade(user.id, id) : null;
     return events ? json({ events }) : fail("Trade not found.", 404);
   }
-  return json({ events: listEvents(user.id, q.get("from") ?? undefined, q.get("to") ?? undefined) });
+  const feed = await syncForexFactory(user.id);
+  return json({ events: listEvents(user.id, q.get("from") ?? undefined, q.get("to") ?? undefined), feed });
 }
 
 export async function POST(req: Request) {

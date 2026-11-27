@@ -10,6 +10,7 @@ import { prices as readPrices, type Prices } from "./prices";
 const ENDPOINT = "https://publicreporting.cftc.gov/resource/6dca-aqww.json";
 
 export const ASSETS = [
+  { key: "XAU", code: "088691", name: "Gold" },
   { key: "USD", code: "098662", name: "US dollar index" },
   { key: "EUR", code: "099741", name: "Euro" },
   { key: "GBP", code: "096742", name: "British pound" },
@@ -18,7 +19,6 @@ export const ASSETS = [
   { key: "CAD", code: "090741", name: "Canadian dollar" },
   { key: "AUD", code: "232741", name: "Australian dollar" },
   { key: "NZD", code: "112741", name: "New Zealand dollar" },
-  { key: "XAU", code: "088691", name: "Gold" },
   { key: "XAG", code: "084691", name: "Silver" },
   { key: "WTI", code: "067651", name: "WTI crude oil" },
   { key: "US500", code: "13874A", name: "S&P 500 (E-mini)" },
@@ -27,7 +27,8 @@ export const ASSETS = [
   { key: "BTC", code: "133741", name: "Bitcoin (CME)" },
 ] as const;
 
-export const PAIRS = ["EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD", "EURGBP", "EURJPY", "GBPJPY", "AUDJPY", "XAUUSD"];
+// Gold first: it leads every Market context table.
+export const PAIRS = ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD", "EURGBP", "EURJPY", "GBPJPY", "AUDJPY"];
 const DAY = 86_400_000;
 // Each Friday's report is as of the Tuesday before, so the next one is due 10 days after the newest date.
 const STALE_AFTER = 11 * DAY;
@@ -117,6 +118,7 @@ export function positioning(userId: number): Positioning {
   const surprises = scoreSurprises(listEvents(userId, new Date(surpriseSince(now)).toISOString()), CURRENCIES, now);
   const surpriseOf = (k: string) => surprises.find((c) => c.key === k)?.score ?? null;
   const prices = readPrices(userId);
+  prices.pairs.sort((a, b) => PAIRS.indexOf(a.symbol) - PAIRS.indexOf(b.symbol));
   const pricesOf = (p: string) => {
     const found = prices.pairs.find((x) => x.symbol === p);
     return { seasonal: found?.seasonality?.score ?? null, trend: found?.trend.score ?? null };

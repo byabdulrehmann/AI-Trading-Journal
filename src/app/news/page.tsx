@@ -12,7 +12,7 @@ import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, Notice, Pag
 
 interface Event extends EventData {
   id: number;
-  source: "manual" | "csv";
+  source: "manual" | "csv" | "forexfactory";
 }
 interface Rule {
   id: number;
@@ -36,7 +36,7 @@ export default function NewsPage() {
 function Calendar() {
   const { settings, toast } = useApp();
   const tz = settings?.timeZone || undefined;
-  const { data, error, reload } = useFetch<{ events: Event[] }>("/api/events");
+  const { data, error, reload } = useFetch<{ events: Event[]; feed: { reachable: boolean; checkedAt: string | null } }>("/api/events");
   const rules = useFetch<{ rules: Rule[] }>("/api/tag-rules");
   const [show, setShow] = useState<"upcoming" | "past" | "all">("upcoming");
   const [impact, setImpact] = useState<"all" | "high">("all");
@@ -76,7 +76,7 @@ function Calendar() {
     <div>
       <PageHeader
         title="Economic calendar"
-        description="Events you add by hand or import from a calendar CSV you downloaded. Jarvis doesn't fetch news from anywhere, so this holds only what you put in."
+        description="This week's high-impact releases from Forex Factory, added automatically, plus any events you add by hand or import from a CSV."
         actions={<><Button onClick={() => setDialog("import")}>Import CSV</Button><Button variant="primary" onClick={() => setDialog("add")}>Add event</Button></>}
       />
       {data && all.length > 0 && rules.data && !hasNewsRule && (
@@ -85,6 +85,13 @@ function Calendar() {
             Tag trades opened within 15 minutes of a high-impact event for their symbol as News, so reports can show how you trade around it. You can change or delete the rule in Settings.
           </Notice>
         </div>
+      )}
+      {data?.feed.checkedAt && (
+        <p className="mb-4 text-[12.5px] text-muted" data-testid="feed-status">
+          {data.feed.reachable ? "High-impact events from " : "Couldn't reach "}
+          <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-ink">Forex Factory</a>
+          {data.feed.reachable ? `, checked ${timeOnly(data.feed.checkedAt)}. Jarvis checks again every hour.` : ". Showing the events already saved; Jarvis tries again in 15 minutes."}
+        </p>
       )}
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Segmented label="Show" value={show} onChange={setShow} options={[{ value: "upcoming", label: "Today and later" }, { value: "past", label: "Past" }, { value: "all", label: "All" }]} />
@@ -128,6 +135,7 @@ function Calendar() {
                         <td className="py-1.5 pl-3">
                           <span className="num mr-2 text-ink-soft">{e.currency}</span>
                           {e.title} <Badge tone={impactTone(e.impact)} className="ml-1">{IMPACT_LABELS[e.impact]}</Badge>
+                          {e.source === "forexfactory" && <span className="ml-2 text-[12px] text-muted">Forex Factory</span>}
                         </td>
                         <td className="num py-1.5 pl-3 text-right max-sm:hidden">{e.actual || "—"}</td>
                         <td className="num py-1.5 pl-3 text-right text-ink-soft max-sm:hidden">{e.forecast || "—"}</td>

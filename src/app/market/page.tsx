@@ -36,7 +36,9 @@ export default function MarketPage() {
   if (!data) return <Spinner label="Loading market context" />;
 
   const kind = data.source.dataKind;
-  const ordered = [...data.contexts].sort((a, b) => Number(followed.includes(b.instrument.symbol)) - Number(followed.includes(a.instrument.symbol)));
+  // Gold always leads, then the instruments you follow.
+  const rank = (s: string) => (s === "XAUUSD" ? 2 : followed.includes(s) ? 1 : 0);
+  const ordered = [...data.contexts].sort((a, b) => rank(b.instrument.symbol) - rank(a.instrument.symbol));
   const byDay = new Map<string, CalendarEvent[]>();
   for (const e of data.calendar) {
     const k = new Date(e.at).toDateString();
