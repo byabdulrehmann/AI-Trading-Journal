@@ -93,7 +93,7 @@ components:
   sidebar:
     backgroundColor: "{colors.nav-bg}"
     textColor: "{colors.ink}"
-    width: "196px"
+    width: "228px"
   topbar:
     backgroundColor: "{colors.glass}"
     height: "62px"
@@ -150,7 +150,7 @@ Geist at 400, 500 and 600 for everything people read and every figure (tabular, 
 
 ## Layout
 
-- Sidebar 196px (56px collapsed), top bar 62px, content inset 22px, cards 21px apart.
+- Sidebar 228px (56px collapsed), with each section's pages indented under a heading styled like a nav link, top bar 62px, content inset 22px, cards 21px apart.
 - The dashboard is a fixed composition: a status row, five KPI cards, three analytics cards, then trades and the month calendar.
 - Components size from their own width (container queries) where the sidebar can squeeze them, not from the window.
 - Everything works from 320px to 1920px; `e2e/responsive.spec.ts` fails if anything leaves the screen or its card.

@@ -218,6 +218,27 @@ test("the sidebar collapses and stays collapsed, unbuilt modules are marked and 
   await page.getByRole("button", { name: "Expand the sidebar" }).click();
   expect((await nav.boundingBox())!.width).toBeGreaterThan(150);
 
+  // Everything under the dashboard sits in sections; "My Journal" holds Add Trade and the journal's pages.
+  const sections = {
+    journal: ["Daily Journal", "Trades", "Notebook", "Progress Tracker", "Playbook", "Reports", "Calendar", "Patterns"],
+    practice: ["Backtesting", "Trade Replay"],
+    markets: ["Market context", "Economic calendar", "AI Coach"],
+    account: ["Accounts & MT5", "Settings"],
+  };
+  for (const [id, names] of Object.entries(sections))
+    for (const name of names) await expect(nav.getByTestId(`nav-${id}`).getByRole("link", { name })).toBeVisible();
+  await expect(nav.getByTestId("nav-learn").getByTestId("nav-soon")).toHaveCount(3);
+  await expect(nav.getByTestId("nav-journal").getByRole("button", { name: "Add trade" })).toBeVisible();
+  // A section closes and stays closed.
+  const journal = nav.getByRole("button", { name: "My Journal" });
+  await journal.click();
+  await expect(journal).toHaveAttribute("aria-expanded", "false");
+  await expect(nav.getByRole("link", { name: "Daily Journal" })).toBeHidden();
+  await page.reload();
+  await expect(nav.getByRole("link", { name: "Daily Journal" })).toBeHidden();
+  await journal.click();
+  await expect(nav.getByRole("link", { name: "Daily Journal" })).toBeVisible();
+
   await page.getByRole("button", { name: /^Notifications/ }).click();
   await expect(page.getByTestId("notifications")).toContainText("Nothing needs your attention");
 
