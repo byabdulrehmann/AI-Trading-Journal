@@ -110,15 +110,19 @@ function ConnectorSetup({ onChange }: { onChange: () => void }) {
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-3 border-t border-line py-5 lg:grid-cols-[15rem_minmax(0,1fr)]" data-testid="connector-setup">
       <div>
-        <h2 className="text-[15px] font-medium text-ink">Connect MetaTrader 5</h2>
-        <p className="mt-0.5 text-[13px] text-muted">A small connector in your own MT5 sends closed trades, open positions and balance every minute. It can&apos;t trade, and no MT5 password is ever sent.</p>
+        <h2 className="text-[15px] font-medium text-ink">Connect MetaTrader 4 or 5</h2>
+        <p className="mt-0.5 text-[13px] text-muted">A small connector in your own MetaTrader sends closed trades, open positions and balance every minute. It works with any MT4 or MT5 broker or prop firm. It can&apos;t trade, and no password is ever sent.</p>
       </div>
       <div className="min-w-0 space-y-4">
         <ol className="max-w-3xl list-decimal space-y-2 pl-5 text-[13.5px] text-ink-soft">
-          <li>Make a connector token below and copy it. It&apos;s shown once.</li>
-          <li><a href="/connectors/JournalSync.mq5" download className="font-medium text-ink underline underline-offset-2">Download the connector</a>. In MT5, open File &gt; Open Data Folder, put it in <span className="font-mono text-[12.5px]">MQL5\Experts</span>, then open it in MetaEditor and press Compile.</li>
-          <li>In MT5, open Tools &gt; Options &gt; Expert Advisors, tick &ldquo;Allow WebRequest for listed URL&rdquo; and add <span className="break-all font-mono text-[12.5px] text-ink">{address}</span>.</li>
-          <li>Drag JournalSync onto any one chart and paste this address and your token. Keep MT5 running: the first report brings in your history, then it reports every minute.</li>
+          <li>Make a connector token below and copy it. It&apos;s shown once. One token works for MT4 and MT5.</li>
+          <li>
+            <a href="/connectors/JournalSync.mq5" download className="font-medium text-ink underline underline-offset-2">Download the connector</a> for MT5, or{" "}
+            <a href="/connectors/JournalSync.mq4" download className="font-medium text-ink underline underline-offset-2">the MT4 connector</a>. In MetaTrader, open File &gt; Open Data Folder, put it in <span className="font-mono text-[12.5px]">MQL5\Experts</span> (MT5) or <span className="font-mono text-[12.5px]">MQL4\Experts</span> (MT4), then open it in MetaEditor and press Compile.
+          </li>
+          <li>In MetaTrader, open Tools &gt; Options &gt; Expert Advisors, tick &ldquo;Allow WebRequest for listed URL&rdquo; and add <span className="break-all font-mono text-[12.5px] text-ink">{address}</span>.</li>
+          <li>MT4 only: in the Account History tab, right-click and choose All History, so the connector can see your whole history.</li>
+          <li>Drag JournalSync onto any one chart and paste this address and your token. Keep MetaTrader running: the first report brings in your history, then it reports every minute.</li>
         </ol>
 
         {fresh && (

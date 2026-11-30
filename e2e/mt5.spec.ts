@@ -25,6 +25,7 @@ test("connecting MT5: make a token, the connector reports with it, the account a
   await open(page, "/accounts");
   const setup = page.getByTestId("connector-setup");
   await expect(setup.getByRole("link", { name: "Download the connector" })).toHaveAttribute("href", "/connectors/JournalSync.mq5");
+  await expect(setup.getByRole("link", { name: "the MT4 connector" })).toHaveAttribute("href", "/connectors/JournalSync.mq4");
   await setup.getByLabel("Name (optional)").fill("Test terminal");
   await setup.getByRole("button", { name: "Make a connector token" }).click();
   const token = (await setup.getByTestId("fresh-token").innerText()).trim();
@@ -54,10 +55,12 @@ test("connecting MT5: make a token, the connector reports with it, the account a
   await connector.dispose();
 });
 
-test("the connector download is the read-only Expert Advisor", async ({ page }) => {
-  const res = await page.request.get("/connectors/JournalSync.mq5");
-  expect(res.status()).toBe(200);
-  const text = await res.text();
-  expect(text).toContain("JournalSync");
-  expect(text).not.toMatch(/OrderSend|PositionClose|CTrade/);
+test("both connector downloads are the read-only Expert Advisors", async ({ page }) => {
+  for (const file of ["JournalSync.mq5", "JournalSync.mq4"]) {
+    const res = await page.request.get(`/connectors/${file}`);
+    expect(res.status()).toBe(200);
+    const text = await res.text();
+    expect(text).toContain("JournalSync");
+    expect(text).not.toMatch(/\b(OrderSend|OrderClose|OrderCloseBy|OrderModify|OrderDelete|PositionClose)\s*\(|CTrade/);
+  }
 });

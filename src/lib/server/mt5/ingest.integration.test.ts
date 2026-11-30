@@ -225,6 +225,24 @@ describe("reports are idempotent and broker facts only", () => {
     assert.match((await R.getConnection(userId, id))!.syncNote!, /No contract size/);
   });
 
+  test("an MT4 report (each closed order as its opening and closing deal, no orders) makes the same trade", async () => {
+    // Exactly what JournalSync.mq4 sends for sell ticket 123456: deal tickets are the order ticket x2 and x2+1.
+    const mt4 = (closing: boolean): RawDeal => ({
+      ticket: 123456 * 2 + (closing ? 1 : 0), order: 123456, time: closing ? T0 + 3600 : T0, time_msc: (closing ? T0 + 3600 : T0) * 1000,
+      type: closing ? 0 : 1, entry: closing ? 1 : 0, position_id: 123456, volume: 1, price: closing ? 1.095 : 1.1,
+      commission: closing ? 0 : -7, swap: closing ? -1.5 : 0, profit: closing ? 500 : 0, fee: 0, symbol: "EURUSD", sl: closing ? 0 : 1.105, tp: 0,
+    });
+    const open = { identifier: 123457, symbol: "EURUSD", type: 0, volume: 0.5, price_open: 1.1, price_current: 1.101, sl: 0, tp: 0, swap: 0, profit: 50, time: T0, time_msc: T0 * 1000 };
+    const id = await report({ deals: [mt4(false), mt4(true)], positions: [open] }, 2020);
+    await report({ deals: [mt4(false), mt4(true)], positions: [open] }, 2020);
+    const trades = await tradesOf(id);
+    assert.equal(trades.length, 1);
+    const [t] = trades;
+    assert.deepEqual([t.side, t.status, t.brokerPositionId, t.entryPrice, t.exitPrice, t.stopPrice], ["short", "closed", "123456", 1.1, 1.095, 1.105]);
+    assert.deepEqual([t.commission, t.swap, t.grossPnl, t.pnl], [7, 1.5, 500, 491.5]);
+    assert.equal((await R.listOpenPositions(id)).length, 1);
+  });
+
   test("open positions are replaced on each report", async () => {
     const pos = (identifier: number) => ({ identifier, symbol: "EURUSD", type: 1, volume: 1, price_open: 1.1, price_current: 1.09, sl: 0, tp: 0, swap: -1, profit: 100, time: T0, time_msc: T0 * 1000 });
     const id = await report({ positions: [pos(1), pos(2)] }, 2010);
@@ -243,13 +261,15 @@ describe("reports are idempotent and broker facts only", () => {
   });
 });
 
-describe("read-only and no-password guarantees in the source", () => {
-  const ea = readFileSync(path.join(process.cwd(), "public", "connectors", "JournalSync.mq5"), "utf8");
+for (const file of ["JournalSync.mq5", "JournalSync.mq4"])
+describe(`read-only and no-password guarantees in ${file}`, () => {
+  const ea = readFileSync(path.join(process.cwd(), "public", "connectors", file), "utf8");
   // Comments out, so a word in the explanation can't hide or fake a call. Not "https://" inside a string.
   const code = ea.replace(/^\s*\/\/.*$/gm, "").replace(/\s\/\/ .*$/gm, "");
 
   test("the connector holds no trading call and no password handling", () => {
-    assert.ok(!/OrderSend|OrderSendAsync|PositionClose|PositionModify|OrderModify|OrderDelete|CTrade|Trade\.mqh/.test(code));
+    // Whole call names: MT4's OrderClosePrice() and OrderCloseTime() only read.
+    assert.ok(!/\b(OrderSend|OrderSendAsync|OrderClose|OrderCloseBy|OrderModify|OrderDelete|PositionClose|PositionModify)\s*\(|CTrade|Trade\.mqh/.test(code));
     assert.ok(!/password/i.test(code));
   });
 
@@ -258,6 +278,9 @@ describe("read-only and no-password guarantees in the source", () => {
     assert.match(code, /Authorization: Bearer " \+ ConnectorToken/);
     assert.match(code, /StringFind\(JournalAddress, "https:\/\/"\) != 0/);
   });
+});
+
+describe("the server keeps no broker password", () => {
 
   test("nothing on the server keeps an MT5 password any more", () => {
     const repo = readFileSync(path.join(process.cwd(), "src", "lib", "server", "repo", "mt5.ts"), "utf8");
