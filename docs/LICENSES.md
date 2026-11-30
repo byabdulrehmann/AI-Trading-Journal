@@ -39,7 +39,7 @@ licence, with its own attribution and usage rules). A browser choice saved befor
 | OpenVoice (myshell-ai, pinned commit), MeloTTS (pinned commit), FastAPI, PyTorch | MIT / MIT / MIT / BSD-3-Clause |
 | uvicorn, soundfile, librosa | BSD-3-Clause / BSD-3-Clause / ISC |
 | wavmark, inflect, pypinyin, cn2an, jieba, loguru, unidic, unidic-lite, fugashi, gruut | MIT |
-| transformers, g2p-en, g2pkk, jamo, txtsplit, cached-path, tensorboard | Apache-2.0 |
+| transformers, g2p-en, g2pkk, jamo, txtsplit, cached-path, boto3 | Apache-2.0 |
 | mecab-python3 | BSD (one of its three licence options) |
 | tqdm | MPL-2.0 and MIT |
 | num2words | LGPL: used unmodified as a library |
@@ -53,7 +53,7 @@ an on-premise install), or a future change to an AGPL package. If you'd rather h
 small: replace `unidecode` with `anyascii` (ISC, already installed) and drop MeloTTS's unused Japanese module. Ask your lawyer.
 
 No longer used: OpenVoice's `se_extractor` and with it `whisper-timestamped` (GPL-3.0), `openai-whisper` and
-`faster-whisper`. `services/voice/tone.py` finds the speech in a recording with librosa instead.
+`faster-whisper`; the two projects' demos and MeloTTS's training (`gradio`, `langid`, `tensorboard`). `services/voice/tone.py` finds the speech in a recording with librosa instead.
 
 ## Data
 

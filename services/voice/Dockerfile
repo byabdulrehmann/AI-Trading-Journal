@@ -13,7 +13,7 @@ ENV HF_HOME=/models/hf TORCH_HOME=/models/torch NLTK_DATA=/models/nltk VOICE_CHE
 COPY requirements.txt .
 # CPU wheels from PyTorch's index; their own dependencies (and the build tools those need) from PyPI.
 RUN pip install --no-cache-dir torch==2.2.2 torchaudio==2.2.2 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
-RUN pip install --no-cache-dir --no-deps "git+https://github.com/myshell-ai/OpenVoice.git@74a1d147b17a8c3092dd5430504bd83ef6c7eb23" \
+RUN pip install --no-cache-dir --no-deps "git+https://github.com/myshell-ai/OpenVoice.git@74a1d147b17a8c3092dd5430504bd83ef6c7eb23" "git+https://github.com/myshell-ai/MeloTTS.git@209145371cff8fc3bd60d7be902ea69cbdb7965a" \
  && pip install --no-cache-dir -r requirements.txt \
  && python -m unidic download \
  && python -c "import nltk, os; [nltk.download(p, download_dir=os.environ['NLTK_DATA']) for p in ('averaged_perceptron_tagger', 'averaged_perceptron_tagger_eng', 'cmudict')]"
