@@ -9,7 +9,7 @@
     "ghcr.io/devcontainers/features/github-cli:1": {},
     "ghcr.io/anthropics/devcontainer-features/claude-code:1": {}
   },
-  "postCreateCommand": "npm ci && npx playwright install --with-deps chrome",
+  "postCreateCommand": "npm ci && npx next typegen && npx playwright install --with-deps chrome",
   "forwardPorts": [3100],
   "portsAttributes": { "3100": { "label": "App", "onAutoForward": "notify" } }
 }
