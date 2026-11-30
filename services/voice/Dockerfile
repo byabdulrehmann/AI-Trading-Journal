@@ -10,6 +10,9 @@ RUN apt-get update \
 WORKDIR /app
 # Every model cache under /models, so the unprivileged user that runs the service can read what the build fetched.
 ENV HF_HOME=/models/hf TORCH_HOME=/models/torch NLTK_DATA=/models/nltk VOICE_CHECKPOINTS=/models/checkpoints_v2 VOICE_CACHE=/cache
+# librosa's compiled helpers (numba) cache themselves beside their own files unless told otherwise, and the service's
+# user can't write to site-packages.
+ENV NUMBA_CACHE_DIR=/tmp/numba
 COPY requirements.txt .
 # CPU wheels from PyTorch's index; their own dependencies (and the build tools those need) from PyPI.
 RUN pip install --no-cache-dir torch==2.2.2 torchaudio==2.2.2 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
