@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import tempfile
 import threading
+from typing import Optional
 from pathlib import Path
 
 import torch
@@ -47,7 +48,7 @@ lock = threading.Lock()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
-def require(authorization: str | None) -> None:
+def require(authorization: Optional[str]) -> None:
     if not authorized(authorization, TOKEN):
         raise HTTPException(status_code=401, detail="Not allowed.")
 
@@ -62,7 +63,7 @@ def health():
 
 
 @app.put("/references/{sha}", status_code=204)
-async def put_reference(sha: str, request: Request, authorization: str | None = Header(default=None)):
+async def put_reference(sha: str, request: Request, authorization: Optional[str] = Header(default=None)):
     require(authorization)
     if not valid_sha(sha):
         raise HTTPException(status_code=422, detail="Not a reference id.")
@@ -83,7 +84,7 @@ async def put_reference(sha: str, request: Request, authorization: str | None = 
 
 
 @app.post("/speak")
-async def speak(request: Request, authorization: str | None = Header(default=None)):
+async def speak(request: Request, authorization: Optional[str] = Header(default=None)):
     require(authorization)
     try:
         data = await request.json()
