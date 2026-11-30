@@ -39,7 +39,7 @@ const isPreviewImage = (path: string) => /^\/opengraph-image(-[a-z0-9]+)?$/.test
 /** The site's early-access form is the only API call a signed-out visitor may make, and only to add a request. */
 // The MT5 connector has no cookie: its route checks the connector token itself.
 const publicApi = (req: NextRequest) =>
-  req.nextUrl.pathname.startsWith("/api/auth/") || (req.nextUrl.pathname === "/api/early-access" && req.method === "POST") || (req.nextUrl.pathname === "/api/ingest/mt5" && req.method === "POST");
+  req.nextUrl.pathname.startsWith("/api/auth/") || (req.nextUrl.pathname === "/api/health" && req.method === "GET") || (req.nextUrl.pathname === "/api/early-access" && req.method === "POST") || (req.nextUrl.pathname === "/api/ingest/mt5" && req.method === "POST");
 
 function sameHost(origin: string, host: string) {
   try {

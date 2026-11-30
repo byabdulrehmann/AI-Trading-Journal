@@ -32,8 +32,8 @@ if not TOKEN:
     raise SystemExit("VOICE_SERVICE_TOKEN is not set.")
 
 from melo.api import TTS  # noqa: E402  (heavy imports after the config check)
-from openvoice import se_extractor  # noqa: E402
 from openvoice.api import ToneColorConverter  # noqa: E402
+from tone import tone_colour  # noqa: E402
 
 DEVICE = "cuda:0" if torch.cuda.is_available() else "cpu"
 CACHE.mkdir(parents=True, exist_ok=True)
@@ -75,7 +75,7 @@ async def put_reference(sha: str, request: Request, authorization: str | None = 
         audio = Path(work) / f"{sha}.audio"
         audio.write_bytes(body)
         try:
-            target_se, _ = se_extractor.get_se(str(audio), converter, target_dir=str(Path(work) / "processed"), vad=True)
+            target_se = tone_colour(converter, str(audio), work)
         except Exception:
             raise HTTPException(status_code=422, detail="No clear speech was found in the recording.")
         torch.save(target_se, tone_path(sha))

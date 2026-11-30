@@ -1,0 +1,65 @@
+# Every push and pull request: static checks and unit tests, the browser tests against a real Postgres, and the
+# production image. Only a green run should be deployed.
+name: CI
+on:
+  push:
+  pull_request:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: "26", cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm test
+
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: journal, POSTGRES_PASSWORD: journal, POSTGRES_DB: journal }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U journal" --health-interval 5s --health-retries 10
+    env:
+      # The app prefers DATABASE_URL over PGlite, so the browser tests run against the same database as production.
+      DATABASE_URL: postgres://journal:journal@localhost:5432/journal
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: "26", cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chrome
+      - run: npx playwright test
+      - if: failure()
+        uses: actions/upload-artifact@v5
+        with: { name: playwright-results, path: test-results, retention-days: 7 }
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t journal .
+      # The image starts, connects, migrates and answers its health check against a throwaway Postgres.
+      - run: |
+          docker network create t
+          docker run -d --name db --network t -e POSTGRES_PASSWORD=t postgres:17
+          until docker exec db pg_isready -U postgres; do sleep 1; done
+          docker run -d --name app --network t -p 3000:3000 \
+            -e DATABASE_URL=postgres://postgres:t@db:5432/postgres \
+            -e ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+            -e SITE_URL=http://localhost:3000 -e APP_OUTBOX_DIR=/tmp/outbox -e APP_STORAGE_DIR=/tmp/storage -e APP_FAKE_MARKET_DATA=1 journal
+          for i in $(seq 60); do curl -fsS http://localhost:3000/api/health && exit 0; sleep 2; done
+          docker logs app; exit 1

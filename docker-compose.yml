@@ -1,0 +1,52 @@
+# The whole product on one machine. docs/DEPLOY.md explains each setting; every secret comes from .env (copy .env.example).
+#   With a managed database (Neon...):   docker compose up -d --build
+#   Plus the voice service:              docker compose --profile voice up -d --build
+#   With Postgres on this machine too:   docker compose --profile local-db --profile voice up -d --build
+#     .env then needs POSTGRES_PASSWORD and DATABASE_URL=postgres://journal:<that password>@db:5432/journal
+#   The voice service needs VOICE_SERVICE_URL=http://voice:8000 and VOICE_SERVICE_TOKEN in .env.
+#   HTTPS on your domain (needs SITE_DOMAIN in .env and the domain's DNS pointing here): add --profile https
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    # Only this machine reaches the app directly; visitors come through the https service.
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      db: { condition: service_healthy, required: false }
+
+  db:
+    profiles: [local-db]
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: journal
+      POSTGRES_DB: journal
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U journal"]
+      interval: 5s
+      retries: 10
+
+  voice:
+    profiles: [voice]
+    build: services/voice
+    restart: unless-stopped
+    environment:
+      VOICE_SERVICE_TOKEN: ${VOICE_SERVICE_TOKEN:-}
+    volumes: ["voice-cache:/cache"]
+
+  # Takes HTTPS on ports 80/443 for SITE_DOMAIN, with a certificate it gets and renews itself, and passes requests on.
+  https:
+    profiles: [https]
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${SITE_DOMAIN:-localhost} --to app:3000
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+
+volumes:
+  db:
+  voice-cache:
+  caddy:

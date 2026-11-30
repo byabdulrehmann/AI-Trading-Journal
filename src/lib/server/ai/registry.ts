@@ -1,7 +1,7 @@
 import "server-only";
 import type { Settings } from "@/lib/domain/types";
 import { anthropicProvider } from "./providers/anthropic";
-import { browserProvider } from "./providers/browser";
+import { BROWSER_MODELS, browserProvider } from "./providers/browser";
 import { geminiProvider, groqProvider } from "./providers/free-key";
 import { ProviderError, type JarvisProvider, type ModelInfo } from "./types";
 
@@ -27,6 +27,8 @@ export function resolveActive(settings: Settings): ActiveModel {
   if (!wanted) return fallback(`Unknown provider "${settings.jarvis.provider}".`);
   const status = wanted.status();
   if (!status.configured) return fallback(`${wanted.label} isn't configured: ${status.reason}`);
+  // A saved in-browser model that's no longer offered (dropped for its licence) gives way to the default.
+  if (wanted === browserProvider && settings.jarvis.model && !BROWSER_MODELS.some((m) => m.id === settings.jarvis.model)) return { provider: wanted, model: wanted.defaultModel };
   return { provider: wanted, model: settings.jarvis.model || wanted.defaultModel };
 }
 

@@ -56,3 +56,6 @@ next-env.d.ts
 
 # local AI models (npm run models)
 /models/
+
+# Python bytecode
+__pycache__/

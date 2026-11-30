@@ -1,0 +1,28 @@
+# The voice service, when it changes: its own checks, then the full image, whose build loads both models and speaks
+# one sentence (warmup.py), so a broken pin or model download fails here rather than on a server.
+name: Voice service
+on:
+  push:
+    paths: ["services/voice/**", ".github/workflows/voice.yml"]
+  pull_request:
+    paths: ["services/voice/**", ".github/workflows/voice.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run: { working-directory: services/voice }
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m unittest test_core.py
+      # The runner's preinstalled toolchains take most of its disk; the image needs about 10 GB while building.
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - run: docker build -t journal-voice .
+      - run: |
+          docker run -d --name voice -p 8000:8000 -e VOICE_SERVICE_TOKEN=t journal-voice
+          for i in $(seq 60); do curl -fsS http://localhost:8000/health && exit 0; sleep 2; done
+          docker logs voice; exit 1

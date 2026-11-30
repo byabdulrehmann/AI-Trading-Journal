@@ -1,0 +1,46 @@
+# Daily backup of the production database, kept 30 days as an encrypted artifact of this private repository, and
+# restored into a scratch Postgres every time: a backup is only trusted once it has been restored.
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   BACKUP_DATABASE_URL  the production DATABASE_URL (a read-only role is enough)
+#   BACKUP_PASSPHRASE    a long random passphrase, also kept in your password manager: without it the backups can't be opened
+# Until both exist, the run says so and stops. docs/DEPLOY.md has the restore steps.
+name: Database backup
+on:
+  schedule: [{ cron: "17 2 * * *" }]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      scratch:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: scratch }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DB: ${{ secrets.BACKUP_DATABASE_URL }}
+      PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check the secrets are set
+        id: ready
+        run: |
+          if [ -z "$DB" ] || [ -z "$PASSPHRASE" ]; then echo "::warning::BACKUP_DATABASE_URL or BACKUP_PASSPHRASE is not set, so nothing was backed up."; echo "ok=false" >> "$GITHUB_OUTPUT"; else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Dump
+        if: steps.ready.outputs.ok == 'true'
+        run: docker run --rm --network host -v "$PWD:/out" postgres:17 pg_dump --format=custom --no-owner --file=/out/journal.dump "$DB"
+      - name: Restore into a scratch database and count what came back
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          docker run --rm --network host -v "$PWD:/out" -e PGPASSWORD=scratch postgres:17 pg_restore --no-owner --exit-on-error -h localhost -U postgres -d postgres /out/journal.dump
+          docker run --rm --network host -e PGPASSWORD=scratch postgres:17 psql -h localhost -U postgres -d postgres -At -c "SELECT 'users', count(*) FROM users UNION ALL SELECT 'trades', count(*) FROM trades" | tee counts.txt
+          grep -q '^users|[1-9]' counts.txt || { echo "::error::The restored backup has no users."; exit 1; }
+      - name: Encrypt
+        if: steps.ready.outputs.ok == 'true'
+        run: gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" --symmetric --cipher-algo AES256 --output "journal-$(date -u +%F).dump.gpg" journal.dump && rm journal.dump
+      - if: steps.ready.outputs.ok == 'true'
+        uses: actions/upload-artifact@v5
+        with: { name: "journal-backup-${{ github.run_id }}", path: "journal-*.dump.gpg", retention-days: 30, if-no-files-found: error }

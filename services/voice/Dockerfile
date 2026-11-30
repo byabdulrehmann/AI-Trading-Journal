@@ -18,7 +18,7 @@ RUN pip install --no-cache-dir --no-deps "git+https://github.com/myshell-ai/Open
  && python -m unidic download \
  && python -c "import nltk, os; [nltk.download(p, download_dir=os.environ['NLTK_DATA']) for p in ('averaged_perceptron_tagger', 'averaged_perceptron_tagger_eng', 'cmudict')]"
 
-COPY core.py app.py warmup.py ./
+COPY core.py tone.py app.py warmup.py ./
 RUN python warmup.py
 # After warm-up nothing more is downloaded.
 ENV HF_HUB_OFFLINE=1

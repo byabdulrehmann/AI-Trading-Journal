@@ -1,0 +1,32 @@
+# Private: never in an image or its build context.
+data
+.secrets
+.env*
+!.env.example
+.pglite
+.storage
+
+# Rebuilt inside the image, or not needed to run it.
+node_modules
+.next
+.next-*
+.git
+.github
+.devcontainer
+e2e
+test-results
+playwright-report
+models
+services
+docs
+*.tsbuildinfo
+
+# Local tooling.
+.claude
+.hallmark
+.impeccable
+scrollcraft
+CLAUDE.md
+AGENTS.md
+DESIGN_TOOLKIT.md
+PRODUCT.md

@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // The e2e run builds into its own folder, so it can't replace the .next a running server reads from. Unset everywhere else.
   distDir: process.env.APP_DIST_DIR || ".next",
+  // A self-contained server in .next/standalone, with only the files it runs: what the Dockerfile ships.
+  output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
