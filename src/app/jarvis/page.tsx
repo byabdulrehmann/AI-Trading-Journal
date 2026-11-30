@@ -196,7 +196,7 @@ function MemoryManager() {
   const add = async () => {
     try {
       await api("/api/jarvis/memories", { method: "POST", json: { kind: newKind, content: newText, source: "user" } });
-      setNewText("");
+      setNewText((now) => (now === newText ? "" : now)); // keep whatever was typed while this saved
       await load();
     } catch (e) {
       toast({ message: e instanceof Error ? e.message : "Couldn't save.", tone: "error" });

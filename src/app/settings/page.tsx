@@ -281,7 +281,7 @@ function Accounts() {
   const add = async () => {
     try {
       await api("/api/accounts", { method: "POST", json: { name, broker: "", currency, startingBalance: Number(balance) || 0 } });
-      setName("");
+      setName((now) => (now === name ? "" : now)); // keep whatever was typed while this saved
       setErrors({});
       await refresh();
     } catch (e) {

@@ -416,7 +416,8 @@ function Routine({ onChange }: { onChange: () => void }) {
     e.preventDefault();
     try {
       await api("/api/routine", { method: "POST", json: { label } });
-      setLabel("");
+      // Only if it still holds what was saved: the next step may already be typed while this one saved.
+      setLabel((now) => (now === label ? "" : now));
       setError(undefined);
       reload();
       onChange();

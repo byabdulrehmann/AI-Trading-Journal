@@ -271,7 +271,7 @@ function NewFolder({ onCreated }: { onCreated: () => void }) {
         e.preventDefault();
         try {
           await api("/api/notes/folders", { method: "POST", json: { name } });
-          setName("");
+          setName((now) => (now === name ? "" : now)); // keep whatever was typed while this saved
           setError(undefined);
           onCreated();
         } catch (err) {
