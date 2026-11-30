@@ -5,6 +5,7 @@ import { MarketChart } from "./MarketChart";
 import { Mark } from "./SiteNav";
 import { useSound } from "./sound";
 import { ENTERED_EVENT, ENTERED_KEY as KEY, hasEntered } from "./boot-scripts";
+import { BRAND } from "@/lib/brand";
 
 export { ENTERED_EVENT, hasEntered };
 // The shortest the loading line takes to fill, so it reads as candles printing rather than a flash.
@@ -129,14 +130,14 @@ export function EnterGate() {
       <div aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 h-[70vh] w-[min(900px,120vw)] -translate-1/2 rounded-full bg-[radial-gradient(closest-side,var(--s-canvas)_35%,transparent)]" />
       <div aria-hidden className="s-gate-glow" />
       <div aria-hidden className="s-gate-scan" />
-      <p aria-hidden className="s-data absolute top-6 left-6 text-[11px] tracking-[0.24em] text-[var(--s-muted)] uppercase sm:top-8 sm:left-10">Jarvis · trading intelligence</p>
+      <p aria-hidden className="s-data absolute top-6 left-6 text-[11px] tracking-[0.24em] text-[var(--s-muted)] uppercase sm:top-8 sm:left-10">{BRAND} · trading intelligence</p>
       <p aria-hidden className="s-data absolute top-6 right-6 hidden text-[11px] tracking-[0.24em] text-[var(--s-muted)] uppercase sm:top-8 sm:right-10 sm:block">Live illustration</p>
       <p className="s-data absolute bottom-6 left-1/2 w-max -translate-x-1/2 text-[10.5px] tracking-[0.2em] text-[var(--s-muted)] uppercase">The chart is an illustration, not market data</p>
 
       <div className="relative w-[min(520px,86vw)]">
         <div className="flex items-center gap-4">
           <div className="s-gate-mark"><Mark size={52} /></div>
-          <h2 id="gate-title" className="s-display text-[clamp(2rem,4vw,2.9rem)] leading-none text-[var(--s-ink)]">Jarvis</h2>
+          <h2 id="gate-title" className="s-display text-[clamp(2rem,4vw,2.9rem)] leading-none text-[var(--s-ink)]">{BRAND}</h2>
         </div>
         {/* The loading line is a row of candles that print from left to right as the page arrives. */}
         <svg aria-hidden viewBox={`0 0 ${LOAD_BARS.length * 10} 48`} preserveAspectRatio="none" className="mt-8 block h-12 w-full overflow-visible">

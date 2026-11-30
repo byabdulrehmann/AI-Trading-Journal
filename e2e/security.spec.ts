@@ -11,17 +11,18 @@ const ID = "999999";
 const ROUTES: [string, string][] = [
   ["PATCH", "accounts/ID"], ["GET", "accounts"], ["POST", "accounts"], ["GET", "activity"], ["DELETE", "activity"], ["GET", "analytics"],
   ["GET", "attachments/ID"], ["DELETE", "attachments/ID"], ["POST", "backtests/ID/close"], ["POST", "backtests/ID/orders"], ["GET", "backtests/ID"],
-  ["DELETE", "backtests/ID"], ["POST", "backtests/ID/step"], ["GET", "backtests"], ["POST", "backtests"], ["GET", "backups/kestrel-x.db"],
-  ["DELETE", "backups/kestrel-x.db"], ["GET", "backups"], ["POST", "backups"], ["PUT", "challenges/ID"], ["DELETE", "challenges/ID"], ["GET", "challenges"],
-  ["POST", "challenges"], ["GET", "daily"], ["PUT", "daily"], ["GET", "dashboard/live"], ["GET", "data"], ["DELETE", "data"], ["POST", "data/sample"],
-  ["DELETE", "data/sample"], ["DELETE", "events/ID"], ["POST", "events/import"], ["GET", "events"], ["POST", "events"], ["DELETE", "events"],
+  ["DELETE", "backtests/ID"], ["POST", "backtests/ID/step"], ["GET", "backtests"], ["POST", "backtests"],
+  ["PUT", "challenges/ID"], ["DELETE", "challenges/ID"], ["GET", "challenges"],
+  ["POST", "challenges"], ["GET", "daily"], ["PUT", "daily"], ["GET", "dashboard/live"], ["GET", "data"], ["DELETE", "data"],
+  ["DELETE", "events/ID"], ["POST", "events/import"], ["GET", "events"], ["POST", "events"], ["DELETE", "events"],
   ["POST", "excursions"], ["DELETE", "expenses/ID"], ["GET", "expenses"], ["POST", "expenses"], ["GET", "facets"], ["DELETE", "goals/ID"], ["POST", "goals"],
   ["GET", "imports/ID/errors"], ["DELETE", "imports/ID"], ["GET", "imports"], ["POST", "imports"], ["GET", "instruments"], ["POST", "jarvis/chat"],
   ["GET", "jarvis/context"], ["GET", "jarvis/conversations/ID"], ["POST", "jarvis/conversations/ID"], ["DELETE", "jarvis/conversations/ID"], ["GET", "jarvis/conversations"],
   ["DELETE", "jarvis/conversations"], ["PATCH", "jarvis/memories/ID"], ["DELETE", "jarvis/memories/ID"], ["GET", "jarvis/memories"], ["POST", "jarvis/memories"],
-  ["DELETE", "jarvis/memories"], ["GET", "jarvis/providers"], ["POST", "jarvis/providers"], ["GET", "market"], ["GET", "market/positioning"], ["GET", "market/fred-key"], ["PUT", "market/fred-key"], ["DELETE", "market/fred-key"], ["DELETE", "missed/ID"], ["GET", "missed"],
-  ["POST", "missed"], ["POST", "mt5/connect"], ["POST", "mt5/disconnect"], ["GET", "mt5/positions"], ["PATCH", "mt5/settings"], ["GET", "mt5/status"],
-  ["POST", "mt5/sync"], ["GET", "notes/ID"], ["PATCH", "notes/ID"], ["POST", "notes/ID"], ["DELETE", "notes/ID"], ["PATCH", "notes/folders/ID"],
+  ["DELETE", "jarvis/memories"], ["GET", "jarvis/providers"], ["POST", "jarvis/providers"], ["GET", "market/positioning"], ["GET", "market/fred-key"], ["PUT", "market/fred-key"], ["DELETE", "market/fred-key"], ["DELETE", "missed/ID"], ["GET", "missed"],
+  ["POST", "missed"], ["GET", "mt5/positions"], ["GET", "mt5/status"], ["GET", "connectors"], ["POST", "connectors"], ["DELETE", "connectors/ID"],
+  ["GET", "voice"], ["PUT", "voice/reference"], ["DELETE", "voice/reference"], ["POST", "voice/approve"], ["POST", "voice/speak"],
+  ["GET", "notes/ID"], ["PATCH", "notes/ID"], ["POST", "notes/ID"], ["DELETE", "notes/ID"], ["PATCH", "notes/folders/ID"],
   ["DELETE", "notes/folders/ID"], ["POST", "notes/folders"], ["GET", "notes"], ["POST", "notes"], ["DELETE", "notes/templates/ID"], ["POST", "notes/templates"],
   ["GET", "notifications"], ["PATCH", "playbooks/ID"], ["DELETE", "playbooks/ID"], ["GET", "playbooks"], ["POST", "playbooks"], ["GET", "progress"],
   ["GET", "reconcile"], ["POST", "reconcile"], ["GET", "replay/day"], ["GET", "reviews"], ["POST", "reviews"], ["PATCH", "routine/ID"], ["PUT", "routine/checks"],
@@ -32,7 +33,8 @@ const ROUTES: [string, string][] = [
   // Under /api/auth, which the proxy lets through signed out, so the route itself must refuse.
   ["GET", "auth/sessions"], ["DELETE", "auth/sessions"],
 ];
-// Public by design: the website's early-access form. Covered in site.spec.ts.
+// Public by design: the website's early-access form (site.spec.ts), and the MT5 connector's ingest, which takes a
+// connector token instead of a session (accounts.spec.ts and mt5/ingest.integration.test.ts).
 
 const call = (r: APIRequestContext, method: string, path: string, data?: unknown) => r.fetch(`/api/${path}`, { method, data: method === "GET" ? undefined : (data ?? {}) });
 
@@ -101,7 +103,6 @@ test("a second user can't read, change or delete anything of the owner's, by id 
   await json(await r.post("/api/tag-rules", { data: { tag: "Long", conditions: [{ field: "side", op: "is", value: "long" }] } }));
   const rule = (await json(await r.get("/api/tag-rules"))).rules[0].id as number;
   const step = (await json(await r.post("/api/routine", { data: { label: "Check news" } }))).item.id as number;
-  const backup = (await json(await r.post("/api/backups"))).backup.name as string;
   const before = await snapshot(page);
 
   await signUp(page, "Intruder");
@@ -117,8 +118,7 @@ test("a second user can't read, change or delete anything of the owner's, by id 
     ["PATCH", `playbooks/${playbook}`, { name: "changed" }], ["DELETE", `playbooks/${playbook}`],
     ["PATCH", `jarvis/memories/${memory}`, { content: "changed by someone else" }], ["DELETE", `jarvis/memories/${memory}`],
     ["DELETE", `events/${event}`], ["DELETE", `tag-rules/${rule}`], ["PATCH", `routine/${step}`, { label: "changed" }],
-    ["GET", `backups/${backup}`], ["DELETE", `backups/${backup}`], ["GET", `mt5/positions?accountId=${account}`],
-    ["PATCH", "mt5/settings", { accountId: account, enabled: false }], ["POST", "mt5/disconnect", { accountId: account }], ["POST", "mt5/sync", { accountId: account }],
+    ["GET", `mt5/positions?accountId=${account}`],
     ["GET", `dashboard/live?accountId=${account}`], ["GET", `analytics?accountId=${account}`], ["GET", `trades?accountId=${account}`],
     // By reference, inside a body: each must be refused rather than linked to the owner's record.
     ["POST", "trades", { accountId: account, symbol: "X", side: "long", openedAt: "2026-07-06T13:30:00.000Z", entryPrice: 1, quantity: 1 }],
@@ -196,7 +196,7 @@ test("the owner sees each signed-in browser and can sign the others out", async 
   await other.dispose();
 });
 
-test("with new accounts turned off, sign-up is refused and says why; only the owner can switch it", async ({ page, playwright, baseURL, guard }) => {
+test("with new accounts turned off, sign-up is refused and says why; only an administrator can switch it", async ({ page, playwright, baseURL, guard }) => {
   guard.allow(/status of 403/);
   const visitor = await playwright.request.newContext({ baseURL });
   try {
@@ -209,7 +209,7 @@ test("with new accounts turned off, sign-up is refused and says why; only the ow
     expect((await (await visitor.get("/api/auth/me")).json()).signupOpen).toBe(false);
     await page.request.post("/api/auth/logout");
     await page.goto("/signup");
-    await expect(page.getByText("New accounts are turned off on this computer.")).toBeVisible();
+    await expect(page.getByText("New accounts aren't open right now.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Create account" })).toBeHidden();
   } finally {
     await page.request.post("/api/auth/login", { data: { email: OWNER_EMAIL, password: PASSWORD } });
@@ -233,7 +233,7 @@ test("pages carry a strict script policy with a fresh nonce, and every script on
   expect(app.headers()["content-security-policy"]).toMatch(/script-src 'self' 'nonce-/);
 });
 
-test("an account's AI key: never shown back, checked before saving, and only the owner decides on sharing theirs", async ({ page, guard }) => {
+test("an account's AI key: never shown back, checked before saving, and only an administrator decides on sharing the site's", async ({ page, guard }) => {
   guard.allow(/status of (403|422)/);
   await open(page, "/settings#ai-key");
   const box = page.getByTestId("ai-key");
@@ -245,8 +245,8 @@ test("an account's AI key: never shown back, checked before saving, and only the
   const status = await (await page.request.get("/api/jarvis/key")).json();
   expect(Object.keys(status).sort()).toEqual(["free", "ownKey", "ownerHasKey", "ownerSharing", "using"]);
   expect(status.free).toEqual({ gemini: false, groq: false }); // flags only, never a key
-  // The owner's switch.
-  const share = box.getByRole("switch", { name: "Share my key with accounts that have none" });
+  // The administrator's switch.
+  const share = box.getByRole("switch", { name: "Share the site's key with accounts that have none" });
   await expect(share).toBeChecked();
   await share.click();
   await expect(share).not.toBeChecked();

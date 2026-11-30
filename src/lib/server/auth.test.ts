@@ -5,7 +5,8 @@ import path from "node:path";
 import { test } from "node:test";
 
 // auth.ts opens the database lazily; point it at a temp folder so nothing can reach data/.
-process.env.KESTREL_DB_PATH = path.join(mkdtempSync(path.join(tmpdir(), "jarvis-auth-")), "test.db");
+process.env.APP_PGLITE_DIR = "memory://";
+process.env.APP_STORAGE_DIR = mkdtempSync(path.join(tmpdir(), "jarvis-auth-"));
 const { nextDeadline, rateLimited, slots } = await import("./auth");
 
 test("slots never run more than their limit at once, and every job finishes in order of arrival", async () => {
@@ -34,13 +35,15 @@ test("a failing job still frees its slot", async () => {
 
 test("rate limits take their own ceiling and window", async () => {
   const key = `test:${Math.random()}`;
-  assert.equal([1, 2, 3].map(() => rateLimited(key, 3, 60_000)).includes(true), false);
-  assert.equal(rateLimited(key, 3, 60_000), true);
+  const hits = [];
+  for (let i = 0; i < 3; i++) hits.push(await rateLimited(key, 3, 60_000));
+  assert.equal(hits.includes(true), false);
+  assert.equal(await rateLimited(key, 3, 60_000), true);
   const short = `test:${Math.random()}`;
-  rateLimited(short, 1, 20);
-  assert.equal(rateLimited(short, 1, 20), true);
+  await rateLimited(short, 1, 20);
+  assert.equal(await rateLimited(short, 1, 20), true);
   await new Promise((r) => setTimeout(r, 30));
-  assert.equal(rateLimited(short, 1, 20), false, "a new window starts once the old one ends");
+  assert.equal(await rateLimited(short, 1, 20), false, "a new window starts once the old one ends");
 });
 
 test("a session's deadline slides with use, at most hourly, and never past 14 days from sign-in", () => {

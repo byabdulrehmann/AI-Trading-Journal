@@ -6,5 +6,5 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/expenses/[id
   const user = await requireUser();
   if (user instanceof Response) return user;
   const id = idParam((await ctx.params).id);
-  return id && deleteExpense(user.id, id) ? json({ ok: true }) : fail("Entry not found.", 404);
+  return id && await deleteExpense(user.id, id) ? json({ ok: true }) : fail("Entry not found.", 404);
 }

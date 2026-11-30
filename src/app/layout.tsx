@@ -5,13 +5,14 @@ import "./globals.css";
 import { AppStateProvider } from "@/lib/client/app-state";
 import { Shell } from "@/components/Shell";
 import { GATE_SCRIPT, SITE_THEME_SCRIPT } from "@/components/site/boot-scripts";
+import { BRAND } from "@/lib/brand";
 
 const sans = Geist({ variable: "--font-ui", subsets: ["latin"], weight: ["400", "500", "600"] });
 const heading = Bricolage_Grotesque({ variable: "--font-heading", subsets: ["latin"], weight: ["500"] });
 
 export const metadata: Metadata = {
-  title: "Jarvis",
-  description: "A precise, private trading journal that runs on your own computer.",
+  title: BRAND,
+  description: "A precise, private trading journal.",
 };
 
 export const viewport: Viewport = {

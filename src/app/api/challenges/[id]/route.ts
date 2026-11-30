@@ -12,7 +12,7 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/challenges/[id]"
   if (!id) return fail("Challenge not found.", 404);
   const data = await body(req, Update);
   if (data instanceof Response) return data;
-  const r = updateChallenge(user.id, id, data);
+  const r = await updateChallenge(user.id, id, data);
   return r.ok ? json({ challenge: r.challenge }) : fail(r.reason, r.status);
 }
 
@@ -20,5 +20,5 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/challenges/[
   const user = await requireUser();
   if (user instanceof Response) return user;
   const id = idParam((await ctx.params).id);
-  return id && deleteChallenge(user.id, id) ? json({ ok: true }) : fail("Challenge not found.", 404);
+  return id && await deleteChallenge(user.id, id) ? json({ ok: true }) : fail("Challenge not found.", 404);
 }

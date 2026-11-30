@@ -122,7 +122,7 @@ function CalendarView() {
 
   return (
     <div className={cx("transition-opacity", loading && "opacity-70")}>
-      <PageHeader title="Calendar" description={`Results land on the day a trade closed, ${zoneName() === "local time" ? "in this computer's time zone" : zoneName()}.`} actions={<CurrencyPicker currency={data.currency} currencies={data.currencies} filters={filters} />} />
+      <PageHeader title="Calendar" description={`Results land on the day a trade closed, ${zoneName() === "local time" ? "in your device's time zone" : zoneName()}.`} actions={<CurrencyPicker currency={data.currency} currencies={data.currencies} filters={filters} />} />
       <TradeFilters filters={filters} dates={false} units unitNote={data.unitNote} />
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-5 xl:grid-cols-[minmax(0,1fr)_19rem]">

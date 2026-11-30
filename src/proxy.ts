@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isSitePath, sectionPath } from "@/lib/site-paths";
+import { BRAND } from "@/lib/brand";
 
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
-/** Names Jarvis also answers to when served on a network, from JARVIS_ALLOWED_HOSTS ("jarvis.example.com,10.0.0.5:3100"). */
-const EXTRA_HOSTS = new Set((process.env.JARVIS_ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean));
+/** Names Jarvis also answers to when served on a network, from APP_ALLOWED_HOSTS ("jarvis.example.com,10.0.0.5:3100"). */
+const EXTRA_HOSTS = new Set((process.env.APP_ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean));
 const allowedHost = (host: string) => LOCAL_HOST.test(host) || EXTRA_HOSTS.has(host.toLowerCase()) || EXTRA_HOSTS.has(host.toLowerCase().replace(/:\d+$/, ""));
-/** Behind HTTPS (JARVIS_HTTPS=1), browsers are told to use nothing else for a year. */
-const HSTS = process.env.JARVIS_HTTPS === "1" ? "max-age=31536000" : null;
+/** Behind HTTPS (APP_HTTPS=1), browsers are told to use nothing else for a year. */
+const HSTS = process.env.APP_HTTPS === "1" ? "max-age=31536000" : null;
 const isDev = process.env.NODE_ENV !== "production";
 
 /** Only scripts carrying this request's nonce run, and what they load ('strict-dynamic'). Nothing from other sites. */
@@ -19,6 +20,8 @@ const policy = (nonce: string) =>
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self'",
+    // The coach's own voice arrives as audio the page plays from a blob: URL.
+    "media-src 'self' blob:",
     // The in-browser model downloads once: weights from Hugging Face, its runtime from WebLLM's GitHub (lib/client/browser-model.ts).
     `connect-src 'self' https://huggingface.co https://*.hf.co https://raw.githubusercontent.com${isDev ? " ws:" : ""}`,
     "object-src 'none'",
@@ -28,13 +31,15 @@ const policy = (nonce: string) =>
   ].join("; ");
 const COOKIE = "jarvis_session"; // Must match auth.ts, which can't be imported here (it opens the database).
 // The marketing site and sign-in. Keep in step with PUBLIC_PAGES in src/lib/client/app-state.tsx.
-const PUBLIC_PAGES = new Set(["/login", "/signup", "/forgot-password", "/home", "/platform", "/features", "/about", "/contact"]);
+const PUBLIC_PAGES = new Set(["/login", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/home", "/platform", "/features", "/about", "/contact"]);
 /** Files crawlers and link previews fetch without a session. */
 const PUBLIC_FILES = new Set(["/robots.txt", "/sitemap.xml"]);
 /** Next adds a content hash to the preview image's path, for example /opengraph-image-p6oktx. */
 const isPreviewImage = (path: string) => /^\/opengraph-image(-[a-z0-9]+)?$/.test(path) || /^\/twitter-image(-[a-z0-9]+)?$/.test(path);
 /** The site's early-access form is the only API call a signed-out visitor may make, and only to add a request. */
-const publicApi = (req: NextRequest) => req.nextUrl.pathname.startsWith("/api/auth/") || (req.nextUrl.pathname === "/api/early-access" && req.method === "POST");
+// The MT5 connector has no cookie: its route checks the connector token itself.
+const publicApi = (req: NextRequest) =>
+  req.nextUrl.pathname.startsWith("/api/auth/") || (req.nextUrl.pathname === "/api/early-access" && req.method === "POST") || (req.nextUrl.pathname === "/api/ingest/mt5" && req.method === "POST");
 
 function sameHost(origin: string, host: string) {
   try {
@@ -68,7 +73,7 @@ export function proxy(req: NextRequest) {
   };
 
   const host = req.headers.get("host") ?? "";
-  if (!allowedHost(host)) return finish(NextResponse.json({ error: "Jarvis doesn't answer to that address." }, { status: 403 }));
+  if (!allowedHost(host)) return finish(NextResponse.json({ error: `${BRAND} doesn't answer to that address.` }, { status: 403 }));
 
   if (req.method !== "GET" && req.method !== "HEAD") {
     const origin = req.headers.get("origin");

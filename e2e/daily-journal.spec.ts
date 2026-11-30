@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { dialog, expect, figure, importCsv, loadSample, open, row, rows, test, usd } from "./helpers";
+import { dialog, expect, figure, importCsv, open, row, rows, test, usd } from "./helpers";
 
 // By hand, all on Oct 14: +10 at 10:00, +20 at 12:00, -5 at 14:00 is +25. Oct 15: -5.
 const SET = [
@@ -194,13 +194,3 @@ test("a starting balance can be edited, and percent results use it", async ({ pa
   expect(a.metrics.netPnl).toBe(1); // 10 of 1,000
 });
 
-test("the sample journal fills the daily journal, labelled, and leaves with it", async ({ page }) => {
-  await loadSample(page);
-  const { days } = await (await page.request.get("/api/daily?includeSample=1")).json();
-  expect(days.length).toBeGreaterThan(10);
-  await open(page, `/day?includeSample=1&date=${days[0].date}`);
-  await expect(page.getByText("Made-up sample notes.")).toBeVisible();
-  expect((await (await page.request.get("/api/daily")).json()).days.length).toBe(0);
-  await page.request.delete("/api/data/sample");
-  expect((await (await page.request.get("/api/daily?includeSample=1")).json()).days.length).toBe(0);
-});

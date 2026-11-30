@@ -4,7 +4,6 @@ import { filtersFrom } from "@/lib/server/filters";
 import { json } from "@/lib/server/http";
 import { listAccounts, listImports, listTrades } from "@/lib/server/repo/journal";
 import { listConnections, listOpenPositions } from "@/lib/server/repo/mt5";
-import { syncing } from "@/lib/server/mt5/sync";
 
 interface PositionRow {
   broker_position_id: string;
@@ -31,14 +30,15 @@ export async function GET(req: Request) {
   const filters = filtersFrom(new URL(req.url).searchParams);
   if (filters instanceof Response) return filters;
 
-  const accounts = listAccounts(user.id).filter((a) => a.source !== "backtest");
-  const connections = listConnections(user.id, syncing);
+  const accounts = (await listAccounts(user.id)).filter((a) => a.source !== "backtest");
+  const connections = await listConnections(user.id);
   const connected = new Set(connections.map((c) => c.accountId));
   const wanted = (accountId: number) => !filters.accountId || filters.accountId === accountId;
   const symbolOk = (s: string) => !filters.symbol || filters.symbol === s;
 
-  const positions = connections.filter((c) => wanted(c.accountId)).flatMap((c) =>
-    (listOpenPositions(c.accountId) as unknown as PositionRow[]).filter((p) => symbolOk(p.symbol)).map((p) => ({
+  const held = await Promise.all(connections.filter((c) => wanted(c.accountId)).map(async (c) => ({ c, rows: (await listOpenPositions(c.accountId)) as unknown as PositionRow[] })));
+  const positions = held.flatMap(({ c, rows }) =>
+    rows.filter((p) => symbolOk(p.symbol)).map((p) => ({
       key: `mt5-${c.accountId}-${p.broker_position_id}`,
       kind: "mt5" as const,
       accountId: c.accountId,
@@ -59,7 +59,7 @@ export async function GET(req: Request) {
       tradeId: null as number | null,
     })),
   );
-  const manual = listTrades(user.id, { outcome: "open", accountId: filters.accountId, symbol: filters.symbol, includeSample: filters.includeSample })
+  const manual = (await listTrades(user.id, { outcome: "open", accountId: filters.accountId, symbol: filters.symbol }))
     .filter((t) => !connected.has(t.accountId) && accounts.some((a) => a.id === t.accountId))
     .map((t) => {
       const a = accounts.find((x) => x.id === t.accountId);
@@ -85,7 +85,7 @@ export async function GET(req: Request) {
       };
     });
 
-  const last = (listImports(user.id) as { created_at: string; filename: string }[])[0];
+  const last = (await listImports(user.id) as { created_at: string; filename: string }[])[0];
   const lastSync = connections.map((c) => c.lastSuccessAt).filter(Boolean).sort().at(-1) ?? null;
   return json({
     lastImport: last ? { at: last.created_at, filename: last.filename } : null,

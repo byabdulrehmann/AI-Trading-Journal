@@ -20,7 +20,7 @@ export async function unsupported(): Promise<string | null> {
   if (!gpu) return "This browser can't run the AI Coach's model: it needs WebGPU (a recent Chrome or Edge on a computer).";
   const adapter = await gpu.requestAdapter().catch(() => null);
   if (!adapter) return "This browser has WebGPU but no usable graphics chip for the AI Coach's model.";
-  if (!adapter.features.has("shader-f16")) return "This computer's graphics chip doesn't support the half-precision maths the AI Coach's model needs.";
+  if (!adapter.features.has("shader-f16")) return "This device's graphics chip doesn't support the half-precision maths the AI Coach's model needs.";
   return null;
 }
 

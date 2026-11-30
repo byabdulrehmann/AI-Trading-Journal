@@ -11,7 +11,7 @@ const Decision = z
 export async function GET() {
   const user = await requireUser();
   if (user instanceof Response) return user;
-  return json({ pairs: reconciliationCandidates(user.id) });
+  return json({ pairs: await reconciliationCandidates(user.id) });
 }
 
 export async function POST(req: Request) {
@@ -19,5 +19,5 @@ export async function POST(req: Request) {
   if (user instanceof Response) return user;
   const data = await body(req, Decision);
   if (data instanceof Response) return data;
-  return resolveReconciliation(user.id, data.keepId, data.otherId, data.decision) ? json({ ok: true }) : fail("Trade not found.", 404);
+  return await resolveReconciliation(user.id, data.keepId, data.otherId, data.decision) ? json({ ok: true }) : fail("Trade not found.", 404);
 }

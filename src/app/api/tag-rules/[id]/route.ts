@@ -6,5 +6,5 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/tag-rules/[i
   const user = await requireUser();
   if (user instanceof Response) return user;
   const id = idParam((await ctx.params).id);
-  return id && deleteRule(user.id, id) ? json({ ok: true }) : fail("Rule not found.", 404);
+  return id && await deleteRule(user.id, id) ? json({ ok: true }) : fail("Rule not found.", 404);
 }

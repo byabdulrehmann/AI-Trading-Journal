@@ -5,8 +5,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { Account, Settings } from "@/lib/domain/types";
 import { api, goToLogin } from "./api";
 import { setDisplayZone } from "./format";
+import { isValidZone } from "@/lib/domain/zone";
 import { forgetFilters } from "./filters";
-import { pagePath } from "@/lib/site-paths";
+import { isSitePath, pagePath } from "@/lib/site-paths";
 import type { SettingsPatch } from "@/lib/server/repo/settings";
 
 export interface Toast {
@@ -20,7 +21,8 @@ export interface User {
   id: number;
   email: string;
   name: string;
-  isOwner: boolean;
+  isAdmin: boolean;
+  emailVerified: boolean;
 }
 
 interface JarvisRequest {
@@ -59,13 +61,25 @@ interface AppState {
 }
 
 /** Pages that work signed out: sign-in and the marketing site. Keep in step with src/proxy.ts. */
-export const PUBLIC_PAGES = new Set(["/login", "/signup", "/forgot-password", "/home", "/platform", "/features", "/about", "/contact"]);
+export const PUBLIC_PAGES = new Set(["/login", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/home", "/platform", "/features", "/about", "/contact"]);
+/** Signed-out pages: the list above, and every site page (the same rule the proxy uses), so a new site page needs no second entry. */
+export const isPublicPage = (pathname: string) => PUBLIC_PAGES.has(pathname) || isSitePath(pathname);
 
 const Ctx = createContext<AppState | null>(null);
 
 async function fetchShared() {
   const [a, s] = await Promise.all([api<{ accounts: Account[] }>("/api/accounts"), api<{ settings: Settings }>("/api/settings")]);
-  return { accounts: a.accounts, settings: s.settings };
+  return { accounts: a.accounts, settings: s.settings.timeZone === "" ? await adoptBrowserZone(s.settings) : s.settings };
+}
+
+/**
+ * An account with no zone yet (made before signup saved one) takes this browser's: an empty zone means UTC on the
+ * server and this device's zone on screen, and the two must agree on which day and hour a trade falls in.
+ */
+async function adoptBrowserZone(settings: Settings): Promise<Settings> {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!tz || !isValidZone(tz)) return settings;
+  return api<{ settings: Settings }>("/api/settings", { method: "PATCH", json: { timeZone: tz } }).then((r) => r.settings, () => settings);
 }
 
 let nextToastId = 0;
@@ -111,7 +125,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, [apply, onLoadError]);
 
   // /login and /home work signed out, so check rather than assume. Signing in reloads the page, so once is enough.
-  const startedOnPublicPage = PUBLIC_PAGES.has(pagePath(pathname));
+  const startedOnPublicPage = isPublicPage(pagePath(pathname));
   useEffect(() => {
     api<{ user: User | null }>("/api/auth/me").then((me) => {
       setUser(me.user);

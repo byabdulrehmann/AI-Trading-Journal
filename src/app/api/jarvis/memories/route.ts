@@ -6,7 +6,7 @@ import { createMemory, listMemories, resetMemories } from "@/lib/server/repo/jar
 export async function GET() {
   const user = await requireUser();
   if (user instanceof Response) return user;
-  return json({ memories: listMemories(user.id) });
+  return json({ memories: await listMemories(user.id) });
 }
 
 export async function POST(req: Request) {
@@ -14,12 +14,12 @@ export async function POST(req: Request) {
   if (user instanceof Response) return user;
   const data = await body(req, MemoryInput);
   if (data instanceof Response) return data;
-  return json({ memory: createMemory(user.id, data) }, 201);
+  return json({ memory: await createMemory(user.id, data) }, 201);
 }
 
 /** Reset: deletes every memory. */
 export async function DELETE() {
   const user = await requireUser();
   if (user instanceof Response) return user;
-  return json({ removed: resetMemories(user.id) });
+  return json({ removed: await resetMemories(user.id) });
 }

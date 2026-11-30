@@ -41,13 +41,14 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# local SQLite database
+# the old local SQLite database and MT5 terminal folder (never committed)
 /data/
+# development database and uploads, if pointed inside the project
+/.pglite/
+/.storage/
 
 # local secrets and uploads
 /.secrets/
-/services/mt5/.venv/
-/services/mt5/__pycache__/
 /test-results/
 /playwright-report/
 /.next-*/

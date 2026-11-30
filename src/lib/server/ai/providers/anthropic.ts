@@ -7,7 +7,7 @@ import { ProviderError, type JarvisProvider, type ModelInfo, type StreamRequest 
  * Anthropic (Claude) provider. The key is the one for the user being served (see ../key.ts: their own, or the owner's
  * ANTHROPIC_API_KEY), read on the server only; it never reaches the browser or the logs.
  */
-const DEFAULT_MODEL = process.env.KESTREL_ANTHROPIC_MODEL || "claude-opus-5-5";
+const DEFAULT_MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
 
 // Models where server-side refusal fallbacks ("default" routing) are accepted.
 const FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-sonnet-5-5"]);
@@ -17,7 +17,7 @@ const EFFORT_MODEL = /^claude-(fable|mythos|opus|sonnet|haiku)-5|^claude-opus-4-
 // One client and one model list per key: users with their own key may see different models.
 const clients = new Map<string, Anthropic>();
 const modelCache = new Map<string, { at: number; models: ModelInfo[] }>();
-const NO_KEY = "No Anthropic key for this account. Add your own in Settings, or ask the owner to share theirs.";
+const NO_KEY = "No Anthropic key for this account. Add your own in Settings, or pick one of the free providers.";
 
 function getClient(): { client: Anthropic; key: string } {
   const key = currentAiKey("anthropic");
@@ -31,7 +31,7 @@ export function mapAnthropicError(err: unknown): ProviderError {
   if (err instanceof ProviderError) return err;
   if (err instanceof Anthropic.APIUserAbortError) return new ProviderError("Request cancelled.", "timeout");
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError)
-    return new ProviderError("Anthropic rejected the API key. Check the key in Settings, or ANTHROPIC_API_KEY for the owner's.", "auth");
+    return new ProviderError("Anthropic rejected the API key. Check the key in Settings, or ANTHROPIC_API_KEY for the site's shared key.", "auth");
   if (err instanceof Anthropic.NotFoundError)
     return new ProviderError("That model isn't available to this API key.", "bad_request");
   if (err instanceof Anthropic.RateLimitError)

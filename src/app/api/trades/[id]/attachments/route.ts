@@ -19,7 +19,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trades/[id]/att
   const kind = Kind.safeParse(form?.get("kind") ?? "chart");
   if (!kind.success) return fail("Unknown attachment kind.", 422);
   try {
-    const attachment = saveAttachment(user.id, id, { kind: kind.data, filename: file.name, bytes: Buffer.from(await file.arrayBuffer()) });
+    const attachment = await saveAttachment(user.id, id, { kind: kind.data, filename: file.name, bytes: Buffer.from(await file.arrayBuffer()) });
     return json({ attachment }, 201);
   } catch (err) {
     if (err instanceof AttachmentError) return fail(err.message, err.status);

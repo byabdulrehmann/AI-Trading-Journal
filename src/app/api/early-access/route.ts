@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { clientKey } from "@/lib/server/client-key";
-import { rateLimited, requireOwner } from "@/lib/server/auth";
+import { rateLimited, requireAdmin } from "@/lib/server/auth";
 import { EarlyAccessInput, listEarlyAccess, saveEarlyAccess } from "@/lib/server/early-access";
 import { body, fail, json } from "@/lib/server/http";
 
@@ -32,22 +32,22 @@ export async function POST(incoming: Request) {
   // A plain form post (JavaScript off) gets a redirect back to the page with the outcome, never a JSON page.
   const plain = req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded");
   const back = (outcome: "sent" | "error") => Response.redirect(new URL(`/contact/early-access?${outcome}=1`, req.url), 303);
-  if (rateLimited(`early-access:${await clientKey()}`)) return plain ? back("error") : fail("Too many requests. Try again in 15 minutes.", 429);
+  if (await rateLimited(`early-access:${await clientKey()}`)) return plain ? back("error") : fail("Too many requests. Try again in 15 minutes.", 429);
   if (plain) {
     const parsed = EarlyAccessInput.safeParse(Object.fromEntries((await req.formData()).entries()));
     if (!parsed.success || parsed.data.website) return back("error");
-    return back(saveEarlyAccess(parsed.data).ok ? "sent" : "error");
+    return back((await saveEarlyAccess(parsed.data)).ok ? "sent" : "error");
   }
   const data = await body(req, EarlyAccessInput);
   if (data instanceof Response) return data;
   if (data.website) return fail("Some fields need attention.", 422);
-  const saved = saveEarlyAccess(data);
+  const saved = await saveEarlyAccess(data);
   return saved.ok ? json({ ok: true }, 201) : fail(saved.reason, 503);
 }
 
-/** Only the owner of this installation reads the requests. */
+/** Only administrators read the requests. */
 export async function GET() {
-  const user = await requireOwner();
+  const user = await requireAdmin();
   if (user instanceof Response) return user;
-  return json({ requests: listEarlyAccess() });
+  return json({ requests: await listEarlyAccess() });
 }

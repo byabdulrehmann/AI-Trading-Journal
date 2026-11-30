@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
-import { expect, figure, loadSample, open, test } from "./helpers";
+import { expect, figure, loadJournal, open, test } from "./helpers";
 
 const widgets = (page: Page) => page.locator("[data-widget]").evaluateAll((els) => els.map((e) => e.getAttribute("data-widget")));
 const reset = (page: Page) => page.request.patch("/api/settings", { data: { dashboard: null } });
-const api = async (page: Page, query = "includeSample=1") => (await page.request.get(`/api/analytics?${query}`)).json();
+const api = async (page: Page, query = "") => (await page.request.get(`/api/analytics?${query}`)).json();
 const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(0.01);
 const oneTrade = async (page: Page) => {
   const account = (await (await page.request.get("/api/accounts")).json()).accounts[0].id;
@@ -13,7 +13,7 @@ const oneTrade = async (page: Page) => {
 const settingsButton = (page: Page) => page.getByRole("button", { name: /^Dashboard settings/ });
 
 test("the score shows the API's total, and an axis opens its inputs", async ({ page }) => {
-  await loadSample(page);
+  await loadJournal(page);
   const a = await api(page);
   expect(a.score.score).toBeGreaterThanOrEqual(0);
   await expect(page.getByTestId("score-total")).toHaveText(a.score.score.toFixed(2));
@@ -32,7 +32,7 @@ test("with too few trades the score says what it needs instead of a number", asy
 });
 
 test("customizing the widgets under the fixed cards: add, remove, resize, move and drag, kept after a reload", async ({ page }) => {
-  await loadSample(page);
+  await loadJournal(page);
   await expect.poll(() => widgets(page)).toContain("result");
   try {
     await settingsButton(page).click();
@@ -80,7 +80,7 @@ test("customizing the widgets under the fixed cards: add, remove, resize, move a
 });
 
 test("saved views: separate layouts, renamed, switched and deleted", async ({ page }) => {
-  await loadSample(page);
+  await loadJournal(page);
   const view = page.getByLabel("Dashboard view");
   try {
     await settingsButton(page).click();
@@ -122,22 +122,22 @@ test("saved views: separate layouts, renamed, switched and deleted", async ({ pa
 });
 
 test("results in R and percent match the API on the screen, and the score doesn't move", async ({ page }) => {
-  await loadSample(page);
+  await loadJournal(page);
   const money = await api(page);
 
   await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByTestId("filters-menu").getByLabel("Show results in").selectOption("r");
   await expect(page).toHaveURL(/unit=r/);
-  const inR = await api(page, "includeSample=1&unit=r");
+  const inR = await api(page, "unit=r");
   expect(inR.display).toBe("R");
-  expect(inR.metrics.closedTrades).toBe(money.metrics.closedTrades); // Every sample trade has a stop.
+  expect(inR.metrics.closedTrades).toBe(money.metrics.closedTrades); // Every test trade has a stop.
   const net = `${inR.metrics.netPnl < 0 ? "−" : "+"}${Math.abs(inR.metrics.netPnl).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}R`;
   await expect(page.locator('[data-widget="result"]').getByText(net, { exact: true })).toBeVisible();
   expect(inR.score.score).toBe(money.score.score);
   await expect(page.getByTestId("score-total")).toHaveText(money.score.score.toFixed(2));
 
   await page.getByTestId("filters-menu").getByLabel("Show results in").selectOption("percent");
-  const inPct = await api(page, "includeSample=1&unit=percent");
+  const inPct = await api(page, "unit=percent");
   expect(inPct.display).toBe("%");
   near(inPct.metrics.netPnl, (money.metrics.netPnl / 115000) * 100); // 25,000 + 40,000 + 50,000 of starting balances
   await expect(page.locator("#main").getByTestId("unit-note")).toContainText("115,000 combined starting balance");

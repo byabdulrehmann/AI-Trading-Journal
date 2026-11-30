@@ -37,7 +37,6 @@ export interface NoteSummary {
   preview: string;
   folderId: number | null;
   tags: string[];
-  isSample: boolean;
   updatedAt: string;
 }
 

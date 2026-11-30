@@ -8,5 +8,5 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/imports/[bat
   if (user instanceof Response) return user;
   const { batch } = await ctx.params;
   if (!/^[0-9a-f-]{36}$/.test(batch)) return fail("Invalid import id.", 404);
-  return json({ removed: undoImport(user.id, batch) });
+  return json({ removed: await undoImport(user.id, batch) });
 }

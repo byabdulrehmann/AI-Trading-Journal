@@ -1,4 +1,4 @@
-import { dialog, expect, field, importCsv, loadSample, open, row, test } from "./helpers";
+import { dialog, expect, field, importCsv, loadJournal, open, row, test } from "./helpers";
 
 const SET = [
   "EURUSD,buy,2026-10-14 09:00,2026-10-14 10:00,1.1000,1.1100,1000,1.0900,,0", // +10
@@ -165,32 +165,18 @@ test("renaming keeps the trades, deleting keeps them too, with no playbook", asy
   expect(after.pnl).toBe(t.pnl);
 });
 
-test("side by side: the table matches the API, respects filters, and sample playbooks are labelled", async ({ page }) => {
-  await loadSample(page);
-  const api = await (await page.request.get("/api/playbooks?includeSample=1")).json();
+test("side by side: the table matches the API and respects filters", async ({ page }) => {
+  await loadJournal(page);
+  const api = await (await page.request.get("/api/playbooks")).json();
   expect(api.playbooks.length).toBeGreaterThanOrEqual(5);
-  await open(page, "/playbooks?includeSample=1");
+  await open(page, "/playbooks");
   const table = page.getByTestId("playbook-table");
-  for (const p of api.playbooks) {
-    const line = table.locator(`[data-playbook="${p.name}"]`);
-    await expect(line).toContainText(String(p.stats.closed));
-    await expect(line).toContainText("Sample");
-  }
+  for (const p of api.playbooks) await expect(table.locator(`[data-playbook="${p.name}"]`)).toContainText(String(p.stats.closed));
   const totalInPlaybooks = api.playbooks.reduce((n: number, p: { stats: { closed: number } }) => n + p.stats.closed, 0) + api.unassigned.closed;
-  const analytics = await (await page.request.get("/api/analytics?includeSample=1")).json();
+  const analytics = await (await page.request.get("/api/analytics")).json();
   expect(totalInPlaybooks).toBe(analytics.metrics.closedTrades);
 
-  // Without sample data none of them show.
-  expect((await (await page.request.get("/api/playbooks")).json()).playbooks).toEqual([]);
-
   // The global filter narrows them.
-  const long = await (await page.request.get("/api/playbooks?includeSample=1&side=long")).json();
+  const long = await (await page.request.get("/api/playbooks?side=long")).json();
   expect(long.playbooks[0].stats.closed).toBeLessThan(api.playbooks[0].stats.closed);
-
-  await table.locator(`[data-playbook="${api.playbooks[0].name}"]`).getByRole("link").click();
-  await expect(page.getByTestId("rules").getByLabel(/^Rule: /).first()).toBeVisible();
-  await expect(page.getByTestId("missed-list")).toContainText("Sample");
-
-  await page.request.delete("/api/data/sample");
-  expect((await (await page.request.get("/api/playbooks?includeSample=1")).json()).playbooks).toEqual([]);
 });

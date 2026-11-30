@@ -8,6 +8,6 @@ export async function POST(req: Request) {
   if (user instanceof Response) return user;
   const data = await body(req, FolderInput);
   if (data instanceof Response) return data;
-  if (folderNameTaken(user.id, data.name)) return fail("You already have a folder with that name.", 422, [{ path: "name", message: "You already have a folder with that name." }]);
-  return json({ id: createFolder(user.id, data.name) }, 201);
+  if (await folderNameTaken(user.id, data.name)) return fail("You already have a folder with that name.", 422, [{ path: "name", message: "You already have a folder with that name." }]);
+  return json({ id: await createFolder(user.id, data.name) }, 201);
 }

@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 import { computePosition } from "./engine/position";
 import { HOLD_BUCKETS, R_BUCKETS, breakdownMany, bucketBreakdown, computeMetrics, computeScore, dailySummaries, holdMinutes, compareMetrics, excursionStats, excursions, missedSummary, replayPnl, timeframeFor, periodKey, periodSummaries, playbookStats, ramp, riskReport, streakRuns, tradesInUnit, winLossProfile, type Metrics } from "./metrics";
 import { MissedInput, PLAYBOOK_TEMPLATES, PlaybookInput, missedR } from "./playbooks";
-import { simulatedBars } from "./bars";
 import type { Trade } from "./types";
 import { zoneDateKey, zoneInstant, zoneParts } from "./zone";
 
@@ -531,27 +530,5 @@ describe("excursions and replay, by hand", () => {
 
   test("the bar size follows the span", () => {
     assert.deepEqual([timeframeFor(3600), timeframeFor(8 * 3600), timeframeFor(8 * 3600 + 1), timeframeFor(4 * 86400), timeframeFor(20 * 86400)], ["M1", "M1", "M5", "M15", "H1"]);
-  });
-});
-
-describe("simulated bars", () => {
-  const anchors = [{ t: 1000, price: 100 }, { t: 1600, price: 104 }];
-
-  test("every fill falls inside its bar, and it's repeatable", () => {
-    const a = simulatedBars(anchors, 700, 1900, 60, 7);
-    for (const f of anchors) {
-      const bar = a.find((b) => b.t <= f.t && f.t < b.t + 60)!;
-      assert.ok(bar.l <= f.price && f.price <= bar.h, `${f.price} in ${bar.l}-${bar.h}`);
-    }
-    assert.deepEqual(a, simulatedBars(anchors, 700, 1900, 60, 7));
-    assert.notDeepEqual(a, simulatedBars(anchors, 700, 1900, 60, 8));
-  });
-
-  test("candles are well formed", () => {
-    for (const b of simulatedBars(anchors, 700, 1900, 60, 3)) assert.ok(b.l <= b.o && b.l <= b.c && b.h >= b.o && b.h >= b.c && b.l > 0);
-  });
-
-  test("no fills, no bars", () => {
-    assert.deepEqual(simulatedBars([], 0, 100, 60, 1), []);
   });
 });

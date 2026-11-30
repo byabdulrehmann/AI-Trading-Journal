@@ -8,7 +8,8 @@ import { useFetch } from "@/lib/client/use-fetch";
 import type { Note, NoteLink } from "@/lib/domain/notes";
 import type { Trade } from "@/lib/domain/types";
 import { RichText } from "@/components/jarvis/RichText";
-import { Badge, Button, Field, Segmented, cx, inputClass } from "@/components/ui";
+import { Button, Field, Segmented, cx, inputClass } from "@/components/ui";
+import { BRAND } from "@/lib/brand";
 
 const SAVE_AFTER_MS = 800;
 const parseTags = (text: string) => [...new Set(text.split(",").map((t) => t.trim()).filter(Boolean))];
@@ -24,7 +25,7 @@ const TOOLS: { label: string; title: string; apply: (selected: string) => string
 type Draft = { title: string; body: string; folderId: number | null; tags: string };
 
 /** Saves itself shortly after you stop typing, and when you leave the note. */
-export function NoteEditor({ note, folders, sample, onChanged, onDeleted, onSaveTemplate }: { note: Note; folders: { id: number; name: string }[]; sample: boolean; onChanged: () => void; onDeleted: () => void; onSaveTemplate: (name: string, body: string) => Promise<boolean> }) {
+export function NoteEditor({ note, folders, onChanged, onDeleted, onSaveTemplate }: { note: Note; folders: { id: number; name: string }[]; onChanged: () => void; onDeleted: () => void; onSaveTemplate: (name: string, body: string) => Promise<boolean> }) {
   const { toast, openTrade } = useApp();
   const [draft, setDraft] = useState<Draft>({ title: note.title, body: note.body, folderId: note.folderId, tags: note.tags.join(", ") });
   const [mode, setMode] = useState<"write" | "preview">("write");
@@ -140,7 +141,6 @@ export function NoteEditor({ note, folders, sample, onChanged, onDeleted, onSave
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span role="status" data-testid="note-status" className="text-[13px] text-muted">{status || `Edited ${dateTime(note.updatedAt)}`}</span>
         <span className="flex flex-wrap items-center gap-2">
-          {note.isSample && <Badge tone="info">Sample</Badge>}
           <a href={`/api/notes/${note.id}?format=markdown`} download className="inline-flex h-8 items-center border border-line-strong px-3 text-[13px] font-medium hover:bg-raised max-sm:h-11">Download</a>
           <Button size="sm" variant="danger" className="max-sm:h-11" onClick={() => void remove()}>Delete note</Button>
         </span>
@@ -180,12 +180,12 @@ export function NoteEditor({ note, folders, sample, onChanged, onDeleted, onSave
         )}
       </div>
 
-      <LinkEditor links={links} sample={sample} onSave={saveLinks} openTrade={openTrade} />
+      <LinkEditor links={links} onSave={saveLinks} openTrade={openTrade} />
 
       <details className="border-t border-line pt-3 text-[13.5px]" data-testid="versions">
         <summary className="cursor-pointer font-medium text-ink">Earlier versions ({versions.length})</summary>
         {versions.length === 0 ? (
-          <p className="mt-2 text-muted">Jarvis keeps a copy of the note when you come back to change it after a few minutes.</p>
+          <p className="mt-2 text-muted">{BRAND} keeps a copy of the note when you come back to change it after a few minutes.</p>
         ) : (
           <ul className="mt-2 divide-y divide-line border-y border-line">
             {versions.map((v) => (
@@ -215,10 +215,10 @@ export function NoteEditor({ note, folders, sample, onChanged, onDeleted, onSave
   );
 }
 
-function LinkEditor({ links, sample, onSave, openTrade }: { links: NoteLink[]; sample: boolean; onSave: (next: (NoteLink | { kind: "trade"; tradeId: number } | { kind: "day"; day: string })[]) => Promise<void>; openTrade: (id: number) => void }) {
+function LinkEditor({ links, onSave, openTrade }: { links: NoteLink[]; onSave: (next: (NoteLink | { kind: "trade"; tradeId: number } | { kind: "day"; day: string })[]) => Promise<void>; openTrade: (id: number) => void }) {
   const [day, setDay] = useState("");
   const [q, setQ] = useState("");
-  const found = useFetch<{ trades: Trade[] }>(q.trim() ? `/api/trades?q=${encodeURIComponent(q.trim())}&pageSize=6${sample ? "&includeSample=1" : ""}` : null);
+  const found = useFetch<{ trades: Trade[] }>(q.trim() ? `/api/trades?q=${encodeURIComponent(q.trim())}&pageSize=6` : null);
   const linked = new Set(links.map((l) => l.tradeId));
 
   return (

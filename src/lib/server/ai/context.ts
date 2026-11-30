@@ -27,7 +27,6 @@ export interface ContextTrade {
   emotionAfter: string | null;
   followedPlan: boolean | null;
   grade: string | null;
-  sample: boolean;
   planNotes?: string;
   notes?: string;
 }
@@ -52,7 +51,6 @@ export interface JarvisContext {
   retrievedTrades: ContextTrade[];
   retrievedRecords: { source: string; text: string }[];
   memories: Pick<Memory, "id" | "kind" | "content">[];
-  hasSampleData: boolean;
   totalTrades: number;
   /** Public CFTC data, the same for everyone. */
   positioning: Pick<Positioning, "asOf" | "assets" | "pairs" | "surprises"> & { macro: Positioning["macro"]["currencies"]; prices: Positioning["prices"]["pairs"] };
@@ -78,35 +76,32 @@ function toContextTrade(t: Trade, currency: string, withNotes: boolean): Context
     emotionAfter: t.emotionAfter,
     followedPlan: t.followedPlan,
     grade: t.grade,
-    sample: t.source === "sample",
     ...(withNotes ? { planNotes: t.planNotes, notes: t.notes } : {}),
   };
 }
 
 /** recentLimit: a small in-browser model gets fewer trades, so the instructions fit and it starts answering sooner. */
-export function buildContext(userId: number, settings: Settings, focusTradeId?: number | null, recentLimit = RECENT_LIMIT, retrieved: Hit[] = []): JarvisContext {
+export async function buildContext(userId: number, settings: Settings, focusTradeId?: number | null, recentLimit = RECENT_LIMIT, retrieved: Hit[] = []): Promise<JarvisContext> {
   const { sharing, memoryEnabled, behaviouralInsights, coachingStyle } = settings.jarvis;
-  const accounts = listAccounts(userId);
-  // Sample trades count only while they're all there is, and the record says so.
-  const real = listTrades(userId);
-  const trades = real.length ? real : listTrades(userId, { includeSample: true });
+  const accounts = await listAccounts(userId);
+  const trades = await listTrades(userId);
   const { currencies, primary } = reportingCurrencies(accounts, trades);
   const currency = primary ?? settings.baseCurrency;
   const reported = tradesInCurrency(trades, accounts, currency);
   const otherCurrencies = currencies.filter((c) => c !== currency);
   const currencyOf = (t: Trade) => accounts.find((a) => a.id === t.accountId)?.currency ?? currency;
-  const { bestTrade, worstTrade, ...metrics } = computeMetrics(reported, settings.timeZone || undefined);
+  const { bestTrade, worstTrade, ...metrics } = computeMetrics(reported, settings.timeZone || "UTC");
   const withTrades = sharing !== "metrics";
   const withNotes = sharing === "trades_with_notes";
   const patterns = behaviouralInsights
-    ? detectPatterns(reported, settings.timeZone || undefined).filter((p) => !settings.dismissedPatterns.includes(p.id))
+    ? detectPatterns(reported, settings.timeZone || "UTC").filter((p) => !settings.dismissedPatterns.includes(p.id))
     : [];
-  const memories = memoryEnabled ? listMemories(userId, true).map(({ id, kind, content }) => ({ id, kind, content })) : [];
-  const market = positioning(userId);
-  const focus = focusTradeId ? getTrade(userId, focusTradeId) : null;
+  const memories = memoryEnabled ? (await listMemories(userId, true)).map(({ id, kind, content }) => ({ id, kind, content })) : [];
+  const market = await positioning(userId);
+  const focus = focusTradeId ? await getTrade(userId, focusTradeId) : null;
   // retrieve() already honours the sharing level; trades are re-read so their figures match the journal.
   const tradeIds = [...new Set(retrieved.filter((h) => h.kind === "trade" || h.kind === "trade_note").map((h) => Number(h.ref)))].filter((id) => id !== focus?.id);
-  const retrievedTrades = withTrades ? tradeIds.flatMap((id) => getTrade(userId, id) ?? []).map((t) => toContextTrade(t, currencyOf(t), withNotes)) : [];
+  const retrievedTrades = withTrades ? (await Promise.all(tradeIds.map((id) => getTrade(userId, id)))).flatMap((t) => (t ? [t] : [])).map((t) => toContextTrade(t, currencyOf(t), withNotes)) : [];
   const SOURCE = { journal: "journal day", note: "notebook page", playbook: "playbook" } as const;
   const retrievedRecords = withNotes
     ? retrieved.flatMap((h) => (h.kind === "journal" || h.kind === "note" || h.kind === "playbook" ? [{ source: `${SOURCE[h.kind]} ${h.ref}`, text: h.text.slice(0, RECORD_CHARS) }] : []))
@@ -121,7 +116,7 @@ export function buildContext(userId: number, settings: Settings, focusTradeId?: 
     memoryEnabled ? `${memories.length} active memory item(s)` : "No memories (memory turned off)",
     focus ? `The trade you asked about (#${focus.id})` : null,
     retrievedTrades.length + retrievedRecords.length
-      ? `${retrievedTrades.length + retrievedRecords.length} of your records found for this question (${[retrievedTrades.length && "trades", retrievedRecords.length && "journal days, notebook pages or playbooks"].filter(Boolean).join(", ")}), searched on this computer`
+      ? `${retrievedTrades.length + retrievedRecords.length} of your records found for this question (${[retrievedTrades.length && "trades", retrievedRecords.length && "journal days, notebook pages or playbooks"].filter(Boolean).join(", ")}), searched within your own journal`
       : null,
     "Your coaching style preference and display name",
     "Public CFTC positioning and FRED macro scores, surprise scores from your economic calendar, and seasonality and trend from your MT5 daily prices",
@@ -145,7 +140,6 @@ export function buildContext(userId: number, settings: Settings, focusTradeId?: 
     retrievedTrades,
     retrievedRecords,
     memories,
-    hasSampleData: trades.some((t) => t.source === "sample"),
     totalTrades: reported.length,
     positioning: { asOf: market.asOf, assets: market.assets, pairs: market.pairs, macro: market.macro.currencies, surprises: market.surprises.filter((s) => s.score !== null), prices: market.prices.pairs },
     disclosure,

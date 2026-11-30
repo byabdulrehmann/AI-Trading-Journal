@@ -1,7 +1,7 @@
-import { expect, figure, loadSample, open, range, test, usd } from "./helpers";
+import { expect, figure, loadJournal, open, range, test, usd } from "./helpers";
 import type { Page } from "@playwright/test";
 
-const analytics = async (page: Page) => (await page.request.get("/api/analytics?includeSample=1")).json();
+const analytics = async (page: Page) => (await page.request.get("/api/analytics")).json();
 
 /** "1 to 50 of 123" gives 123. */
 const journalTotal = async (page: Page) => {
@@ -10,29 +10,29 @@ const journalTotal = async (page: Page) => {
 };
 
 test("an instrument row and a direction row land on a journal with the same count", async ({ page }) => {
-  await loadSample(page);
+  await loadJournal(page);
   const a = await analytics(page);
 
   for (const [key, link, param] of [[a.breakdowns.symbol[0].key, a.breakdowns.symbol[0].key, "symbol"], ["long", "Long", "side"]] as const) {
-    await open(page, "/analytics?includeSample=1&tab=instruments");
+    // A global filter in the address keeps the last loop's saved filters from being restored; every test account is in USD.
+    await open(page, "/analytics?tab=instruments&currency=USD");
     const expected = a.breakdowns[param === "side" ? "side" : "symbol"].find((x: { key: string }) => x.key === key);
     await page.locator(`tr[data-row="${key}"]`).getByRole("link", { name: link }).click();
     await expect(page).toHaveURL(new RegExp(`/journal\\?.*${param}=${key}`));
     await expect(page).toHaveURL(/closedOnly=1/);
-    await expect(page).toHaveURL(/includeSample=1/);
     expect(await journalTotal(page)).toBe(expected.trades);
   }
 });
 
 test("a heatmap cell lands on a journal whose total equals its count", async ({ page }) => {
-  await loadSample(page);
+  await loadJournal(page);
   const a = await analytics(page);
   const cells = [...a.breakdowns.heatmap].sort((x: { trades: number }, y: { trades: number }) => y.trades - x.trades);
   const cell = cells[0] as { key: string; trades: number; netPnl: number };
   const [day, hour] = cell.key.split("-");
   expect(cell.trades).toBeGreaterThan(0);
 
-  await open(page, "/analytics?includeSample=1&tab=time");
+  await open(page, "/analytics?tab=time");
   const td = page.locator(`td[data-cell="${cell.key}"]`);
   await td.hover();
   await expect(page.locator("p > span.num").filter({ hasText: `${cell.trades} ${cell.trades === 1 ? "trade" : "trades"}, ${usd(cell.netPnl)}` })).toBeVisible();
@@ -44,7 +44,7 @@ test("a heatmap cell lands on a journal whose total equals its count", async ({ 
 
   // The second-busiest cell, by keyboard this time.
   const other = cells[1] as { key: string; trades: number };
-  await open(page, "/analytics?includeSample=1&tab=time");
+  await open(page, "/analytics?tab=time");
   await page.locator(`td[data-cell="${other.key}"]`).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/journal\?/);
@@ -52,9 +52,9 @@ test("a heatmap cell lands on a journal whose total equals its count", async ({ 
 });
 
 test("period switch redraws the chart, stays in the URL, and a bar opens its trades", async ({ page }) => {
-  await loadSample(page);
+  await loadJournal(page);
   const a = await analytics(page);
-  await open(page, "/analytics?includeSample=1");
+  await open(page, "/analytics");
   const bars = page.locator("rect[data-bar]");
   const period = page.getByRole("radiogroup", { name: "Period" });
 

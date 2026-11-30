@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button, Notice } from "@/components/ui";
 import { Logo } from "@/components/Shell";
+import { BRAND } from "@/lib/brand";
 
 const display = Bricolage_Grotesque({ subsets: ["latin"], weight: ["500"] });
 
@@ -13,7 +14,7 @@ export function AuthFrame({ title, intro, children, footer }: { title: string; i
   return (
     <main className="auth-book flex min-h-dvh items-center justify-center px-gutter py-10">
       <div className="auth-pane w-full max-w-[420px]">
-        <Link href="/home" aria-label="Jarvis website" className="inline-flex no-underline">
+        <Link href="/home" aria-label={`${BRAND} website`} className="inline-flex no-underline">
           <Logo />
         </Link>
         <h1 className={`${display.className} mt-6 border-t border-line pt-6 text-[34px] leading-[1.02] font-medium tracking-[-0.035em]`}>{title}</h1>

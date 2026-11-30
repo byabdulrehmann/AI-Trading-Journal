@@ -1,7 +1,5 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import { rmSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import { z } from "zod";
 import { ADAPTERS, detectTable } from "@/lib/domain/import/adapters";
 import {
@@ -21,7 +19,8 @@ import {
   type RowResult,
 } from "@/lib/domain/csv";
 import { computePnl, round } from "@/lib/domain/trade-math";
-import { dataPath, db } from "../db";
+import { all, one } from "../db";
+import { putFile, removeFiles } from "../storage";
 import { recordActivity } from "../repo/activity";
 import { existingSourceKeys, getAccount, importTrades, listInstruments } from "../repo/journal";
 import { UploadError } from "./errors";
@@ -78,11 +77,9 @@ function assignSourceKeys(results: RowResult[], rows: Cell[][], mapping: ColumnM
 }
 
 /** Soft-deleted trades keep their key and the unique index still covers them, so inserting one again would fail the whole import. */
-function keysInUse(userId: number, accountId: number): Set<string> {
-  const deleted = db()
-    .prepare("SELECT source_key FROM trades WHERE user_id = ? AND account_id = ? AND source_key IS NOT NULL AND deleted_at IS NOT NULL")
-    .all(userId, accountId) as { source_key: string }[];
-  const keys = existingSourceKeys(userId, accountId);
+async function keysInUse(userId: number, accountId: number): Promise<Set<string>> {
+  const deleted = (await all("SELECT source_key FROM trades WHERE user_id = ? AND account_id = ? AND source_key IS NOT NULL AND deleted_at IS NOT NULL", userId, accountId)) as { source_key: string }[];
+  const keys = await existingSourceKeys(userId, accountId);
   for (const r of deleted) keys.add(r.source_key);
   return keys;
 }
@@ -93,21 +90,21 @@ interface Analysis {
   invalidRows: InvalidRow[];
 }
 
-function analyse(userId: number, file: UploadedFile, req: ImportRequest): Analysis {
-  if (!getAccount(userId, req.accountId)) throw new UploadError("That account doesn't exist.", 404);
+async function analyse(userId: number, file: UploadedFile, req: ImportRequest): Promise<Analysis> {
+  if (!await getAccount(userId, req.accountId)) throw new UploadError("That account doesn't exist.", 404);
   const upload = readUpload(file.name, file.bytes, req.sheet);
   const table = detectTable(upload.rows, req.adapter);
   if (table.rows.length === 0) throw new UploadError("The file needs a header row and at least one trade.");
   if (table.rows.length > MAX_DATA_ROWS) throw new UploadError(`Import up to ${MAX_DATA_ROWS.toLocaleString("en-US")} rows at a time. This file has ${table.rows.length.toLocaleString("en-US")}.`, 413);
 
   const mapping = req.mapping ?? table.mapping;
-  const known = Object.fromEntries(listInstruments(userId, req.accountId).flatMap((i) => (i.contractSize && i.contractSize > 0 ? [[i.symbol, i.contractSize]] : [])));
+  const known = Object.fromEntries((await listInstruments(userId, req.accountId)).flatMap((i) => (i.contractSize && i.contractSize > 0 ? [[i.symbol, i.contractSize]] : [])));
   const contractSizes: Record<string, number> = { ...known, ...req.contractSizes };
   const cells = table.rows.map((r) => r.cells);
   const results = mapRows(cells, mapping, req.accountId, { ...req, contractSizes }, table.rows.map((r) => r.line));
   assignSourceKeys(results, cells, mapping);
 
-  const existing = keysInUse(userId, req.accountId);
+  const existing = await keysInUse(userId, req.accountId);
   const fresh: RowResult[] = [];
   const duplicateLines: number[] = [];
   const invalidRows: InvalidRow[] = [];
@@ -155,19 +152,18 @@ function analyse(userId: number, file: UploadedFile, req: ImportRequest): Analys
 }
 
 /** Reads the file and reports what would happen. Nothing is written. */
-export function previewImport(userId: number, file: UploadedFile, req: ImportRequest): ImportPreview {
-  return analyse(userId, file, req).preview;
+export async function previewImport(userId: number, file: UploadedFile, req: ImportRequest): Promise<ImportPreview> {
+  return (await analyse(userId, file, req)).preview;
 }
 
 /** The original file is kept under a random name; if the transaction fails, it goes too and nothing remains. */
-export function commitImport(userId: number, file: UploadedFile, req: ImportRequest): ImportResult {
-  const { preview, rows, invalidRows } = analyse(userId, file, req);
+export async function commitImport(userId: number, file: UploadedFile, req: ImportRequest): Promise<ImportResult> {
+  const { preview, rows, invalidRows } = await analyse(userId, file, req);
   if (rows.length === 0) throw new UploadError("No valid rows to import.");
   const storedName = `${randomUUID()}.${preview.format}`;
-  const stored = path.join(/*turbopackIgnore: true*/ dataPath("imports"), storedName);
-  writeFileSync(stored, file.bytes, { flag: "wx" });
+  await putFile("imports", storedName, file.bytes);
   try {
-    const { batch, count } = importTrades(userId, req.accountId, rows, {
+    const { batch, count } = await importTrades(userId, req.accountId, rows, {
       filename: file.name.slice(0, 200),
       fileSha256: preview.sha256,
       storedName,
@@ -179,16 +175,16 @@ export function commitImport(userId: number, file: UploadedFile, req: ImportRequ
       invalid: preview.invalid,
       errors: invalidRows,
     });
-    recordActivity(userId, "import.committed", { rows: count });
+    await recordActivity(userId, "import.committed", { rows: count });
     return { batch, imported: count, duplicates: preview.duplicates, invalid: preview.invalid, total: preview.total, mismatches: preview.mismatches, errors: invalidRows };
   } catch (e) {
-    rmSync(stored, { force: true });
+    await removeFiles("imports", [storedName]);
     throw e;
   }
 }
 
 /** The invalid rows stored on a batch, as CSV. Null if it isn't this user's batch. */
-export function batchErrorsCsv(userId: number, batch: string): string | null {
-  const row = db().prepare("SELECT errors FROM import_batches WHERE id = ? AND user_id = ?").get(batch, userId) as { errors: string } | undefined;
+export async function batchErrorsCsv(userId: number, batch: string): Promise<string | null> {
+  const row = (await one("SELECT errors FROM import_batches WHERE id = ? AND user_id = ?", batch, userId)) as { errors: string } | undefined;
   return row ? invalidRowsCsv(JSON.parse(row.errors) as InvalidRow[]) : null;
 }

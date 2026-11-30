@@ -11,7 +11,7 @@ const MULTIPART_OVERHEAD = 200_000;
 export async function GET() {
   const user = await requireUser();
   if (user instanceof Response) return user;
-  return json({ imports: listImports(user.id) });
+  return json({ imports: await listImports(user.id) });
 }
 
 /** Multipart: `file`, plus `options` as JSON. Preview unless options.commit is true. */
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
 
   try {
     const upload = { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
-    return parsed.data.commit ? json(commitImport(user.id, upload, parsed.data), 201) : json(previewImport(user.id, upload, parsed.data));
+    return parsed.data.commit ? json(await commitImport(user.id, upload, parsed.data), 201) : json(await previewImport(user.id, upload, parsed.data));
   } catch (e) {
     if (e instanceof UploadError) return fail(e.message, e.status);
     console.error("Import failed", e);

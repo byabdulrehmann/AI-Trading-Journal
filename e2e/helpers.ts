@@ -1,4 +1,5 @@
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
+import { seedJournal } from "./fixtures/journal";
 
 export { expect };
 
@@ -128,10 +129,9 @@ export async function importCsv(page: Page, lines: string[], name = "trades.csv"
   await expect(page).not.toHaveURL(/import=1/);
 }
 
-/** The sample journal, loaded with the button a new user sees. */
-export async function loadSample(page: Page) {
+/** The test journal (e2e/fixtures/journal.ts), created through the API, then the dashboard. */
+export async function loadJournal(page: Page) {
+  await seedJournal(page);
   await open(page, "/");
-  await page.getByRole("button", { name: "Load sample journal" }).click();
-  await expect(page).toHaveURL(/includeSample=1/);
   await expect(page.getByTestId("kpi-row")).toBeVisible();
 }

@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { db, now } from "./db";
+import { all, insert, now, one, run } from "./db";
 import { audit } from "./repo/audit";
 
 /** Strips control characters, which have no business in a name or a note and can mangle a log or a CSV later. */
@@ -34,23 +34,20 @@ export interface EarlyAccessRequest {
 
 /** Requests are deleted after this many days: they're personal details, kept only as long as they're useful. */
 export const KEEP_DAYS = 90;
-const dropExpired = () => db().prepare("DELETE FROM early_access WHERE created_at < ?").run(new Date(Date.now() - KEEP_DAYS * 86400000).toISOString());
+const dropExpired = async () => (await run("DELETE FROM early_access WHERE created_at < ?", new Date(Date.now() - KEEP_DAYS * 86400000).toISOString()));
 
-export function saveEarlyAccess(input: EarlyAccessInput): { ok: true } | { ok: false; reason: string } {
-  dropExpired();
-  const conn = db();
-  const { n } = conn.prepare("SELECT COUNT(*) AS n FROM early_access").get() as { n: number };
+export async function saveEarlyAccess(input: EarlyAccessInput): Promise<{ ok: true } | { ok: false; reason: string }> {
+  await dropExpired();
+  const { n } = (await one("SELECT COUNT(*) AS n FROM early_access")) as { n: number };
   if (n >= MAX_REQUESTS) return { ok: false, reason: "The request list is full for now. Please try again later." };
-  const res = conn
-    .prepare("INSERT INTO early_access (name, email, trades, message, created_at) VALUES (?, ?, ?, ?, ?)")
-    .run(input.name, input.email, input.trades, input.message, now());
-  audit(null, "early_access.requested", "early_access", Number(res.lastInsertRowid));
+  const res = await insert("INSERT INTO early_access (name, email, trades, message, created_at) VALUES (?, ?, ?, ?, ?)", input.name, input.email, input.trades, input.message, now());
+  await audit(null, "early_access.requested", "early_access", res);
   return { ok: true };
 }
 
-export function listEarlyAccess(): EarlyAccessRequest[] {
-  dropExpired();
-  return (db().prepare("SELECT id, name, email, trades, message, created_at FROM early_access ORDER BY created_at DESC, id DESC").all() as Record<string, unknown>[]).map((r) => ({
+export async function listEarlyAccess(): Promise<EarlyAccessRequest[]> {
+  await dropExpired();
+  return ((await all("SELECT id, name, email, trades, message, created_at FROM early_access ORDER BY created_at DESC, id DESC")) as Record<string, unknown>[]).map((r) => ({
     id: r.id as number,
     name: r.name as string,
     email: r.email as string,
@@ -60,4 +57,4 @@ export function listEarlyAccess(): EarlyAccessRequest[] {
   }));
 }
 
-export const deleteEarlyAccess = (id: number) => Number(db().prepare("DELETE FROM early_access WHERE id = ?").run(id).changes) > 0;
+export const deleteEarlyAccess = async (id: number) => Number((await run("DELETE FROM early_access WHERE id = ?", id))) > 0;

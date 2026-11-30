@@ -12,7 +12,6 @@ export interface Analytics {
   /** Always in money. The score reads these, so it doesn't change with the unit. */
   moneyMetrics: Metrics;
   score: Score;
-  sampleHidden: boolean;
   metrics: Metrics;
   equity: EquityPoint[];
   drawdown: DrawdownPoint[];
@@ -29,5 +28,4 @@ export interface Facets {
   symbols: string[];
   strategies: string[];
   tags: { name: string; kind: string }[];
-  hasSample: boolean;
 }

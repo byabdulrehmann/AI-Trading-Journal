@@ -8,6 +8,9 @@ export const SITE_SECTIONS: Record<string, readonly string[]> = {
   features: ["getting-trades-in", "the-trading-journal", "analytics", "discipline-and-progress", "practice-and-intelligence", "coming-to-jarvis", "get-started"],
   about: ["principles", "never", "risk", "get-started"],
   contact: ["early-access"],
+  terms: [],
+  privacy: [],
+  cookies: [],
 };
 
 /** The section a path names, or null: "/home/mt5" → { page: "/home", section: "mt5" }. */

@@ -19,12 +19,12 @@ export async function POST(req: Request) {
   const filters = filtersFrom(new URL(req.url).searchParams);
   if (filters instanceof Response) return filters;
   const skip = new Set(data.skip);
-  const pending = listTrades(user.id, { ...filters, closedOnly: true }).filter((t) => t.mae === null && !skip.has(t.id));
+  const pending = (await listTrades(user.id, { ...filters, closedOnly: true })).filter((t) => t.mae === null && !skip.has(t.id));
   const failed: number[] = [];
   let reason: string | null = null;
   let read = 0;
   for (const t of pending.slice(0, data.limit)) {
-    const full = getTrade(user.id, t.id);
+    const full = await getTrade(user.id, t.id);
     if (!full) continue;
     const r = await tradeBars(user.id, full);
     if (r.bars.length) read++;

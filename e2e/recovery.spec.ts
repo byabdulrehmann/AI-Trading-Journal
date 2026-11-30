@@ -19,6 +19,8 @@ test("a forgotten password is reset with the recovery code, which then stops wor
   await page.goto("/login");
   await page.getByRole("link", { name: "Forgot your password?" }).click();
   await expect(page).toHaveURL(/\/forgot-password$/);
+  // The emailed link is the usual way; the recovery code is the fallback for a lost email account.
+  await page.getByRole("button", { name: "Use your recovery code" }).click();
 
   // Scoped to the reset form: during the client-side move from sign-in, both forms are briefly on the page.
   const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Set new password" }) });
@@ -61,9 +63,9 @@ test("a forgotten password is reset with the recovery code, which then stops wor
   expect((await page.request.post("/api/auth/reset", { data: { email, code: fresh, password: "yet another passphrase" } })).status()).toBe(401);
 });
 
-test("with an owner already here, the sign-up page stays open for someone else", async ({ page }) => {
+test("with accounts already here, the sign-up page stays open for someone else", async ({ page }) => {
   await page.goto("/signup");
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
-  await expect(page.getByText("Your own private journal")).toBeVisible();
+  await expect(page.getByText("Your own private trading journal")).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
 });

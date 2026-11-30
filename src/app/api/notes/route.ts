@@ -10,7 +10,6 @@ const Query = z.object({
   q: z.string().trim().max(100).optional(),
   tradeId: z.coerce.number().int().positive().optional(),
   day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  includeSample: z.enum(["1"]).optional(),
 });
 
 /** Notes matching the query, plus the folders, tags and templates the page needs beside them. */
@@ -20,13 +19,11 @@ export async function GET(req: Request) {
   const raw = Object.fromEntries([...new URL(req.url).searchParams].filter(([k, v]) => v !== "" && k in Query.shape));
   const q = Query.safeParse(raw);
   if (!q.success) return fail("Invalid note filters.", 400);
-  const includeSample = q.data.includeSample === "1";
   return json({
-    // Asking for one trade or day means that trade or day's notes, sample or not.
-    notes: listNotes(user.id, { folderId: q.data.folder, tag: q.data.tag, q: q.data.q, tradeId: q.data.tradeId, day: q.data.day, includeSample: includeSample || Boolean(q.data.tradeId) }),
-    folders: listFolders(user.id, includeSample),
-    tags: noteTags(user.id, includeSample),
-    templates: { builtIn: NOTE_TEMPLATES, own: listTemplates(user.id) },
+    notes: await listNotes(user.id, { folderId: q.data.folder, tag: q.data.tag, q: q.data.q, tradeId: q.data.tradeId, day: q.data.day }),
+    folders: await listFolders(user.id),
+    tags: await noteTags(user.id),
+    templates: { builtIn: NOTE_TEMPLATES, own: await listTemplates(user.id) },
   });
 }
 
@@ -35,6 +32,6 @@ export async function POST(req: Request) {
   if (user instanceof Response) return user;
   const data = await body(req, NoteInput);
   if (data instanceof Response) return data;
-  if (data.folderId !== null && !folderBelongs(user.id, data.folderId)) return fail("Folder not found.", 404);
-  return json({ note: createNote(user.id, data) }, 201);
+  if (data.folderId !== null && !await folderBelongs(user.id, data.folderId)) return fail("Folder not found.", 404);
+  return json({ note: await createNote(user.id, data) }, 201);
 }

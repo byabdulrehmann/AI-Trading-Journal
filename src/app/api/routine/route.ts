@@ -5,10 +5,10 @@ import { RoutineItemInput, addRoutineItem, routineDay, routineItems, todayFor } 
 export async function GET(req: Request) {
   const user = await requireUser();
   if (user instanceof Response) return user;
-  const today = todayFor(user.id);
+  const today = await todayFor(user.id);
   const date = new URL(req.url).searchParams.get("date") ?? today;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail("Use a date like 2026-03-02.");
-  return json({ today, day: routineDay(user.id, date), all: routineItems(user.id) });
+  return json({ today, day: await routineDay(user.id, date), all: await routineItems(user.id) });
 }
 
 export async function POST(req: Request) {
@@ -16,5 +16,5 @@ export async function POST(req: Request) {
   if (user instanceof Response) return user;
   const data = await body(req, RoutineItemInput);
   if (data instanceof Response) return data;
-  return json({ item: addRoutineItem(user.id, data.label) }, 201);
+  return json({ item: await addRoutineItem(user.id, data.label) }, 201);
 }

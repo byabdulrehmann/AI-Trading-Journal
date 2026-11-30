@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { dialog, expect, open, row, signUp, test } from "./helpers";
+import { dialog, expect, open, row, test } from "./helpers";
 
 const accountId = async (page: Page) => (await (await page.request.get("/api/accounts")).json()).accounts[0].id as number;
 /** A stock at 100 a share, one share, with a stop a point away: the result is the exit minus 100, in R too. */
@@ -97,67 +96,8 @@ test("the week's review counts its trades, and says when no AI model can write i
   await expect(page.getByTestId("review-net")).toHaveText("+$3.00");
   await expect(page.getByTestId("review")).toContainText("(1 won, 1 lost)");
   await expect(page.getByTestId("review")).toContainText("Most traded: AAPL (2 trades, +$3.00).");
-  await expect(page.getByTestId("ai-review")).toContainText("No AI model is connected");
+  await expect(page.getByTestId("ai-review")).toContainText("Reviews are written by a server model");
   await page.getByRole("button", { name: "Previous week" }).click();
   await expect(page.getByText("No closed trades this week")).toBeVisible();
 });
 
-test("the owner backs up the database; names outside the backups and other users are refused", async ({ page, guard }) => {
-  guard.allow(/status of (403|404|422)/);
-  await open(page, "/settings#backups");
-  await page.getByRole("button", { name: "Back up now" }).click();
-  await expect(page.getByText("Backup made.")).toBeVisible();
-  const first = page.getByTestId("backups").getByRole("row").filter({ hasText: "Made by you" }).first();
-  const href = await first.getByRole("link", { name: "Download" }).getAttribute("href");
-  const file = await page.request.get(href!);
-  expect(file.status()).toBe(200);
-  expect((await file.body()).subarray(0, 15).toString()).toBe("SQLite format 3");
-  expect((await page.request.get("/api/backups/..%2Fkestrel.db")).status()).toBe(404);
-  expect((await page.request.get("/api/backups/kestrel-nope.db")).status()).toBe(404);
-
-  expect((await page.request.post("/api/events/import", { data: { csv: "when,what\n1,2", zone: "" } })).status()).toBe(422);
-  expect((await page.request.post("/api/tag-rules", { data: { tag: "x", conditions: [{ field: "side", op: "is", value: "up" }] } })).status()).toBe(422);
-  expect((await page.request.delete("/api/events/999999")).status()).toBe(404);
-
-  await signUp(page, "Second");
-  expect((await page.request.get("/api/backups")).status()).toBe(403);
-  expect((await page.request.get(href!)).status()).toBe(403);
-});
-
-test("a backup password encrypts every backup; only it opens one, and changing it needs the current one", async ({ page, guard }) => {
-  guard.allow(/status of 401/);
-  const first = "backup words 123";
-  const second = "new backup words 4567";
-  expect((await page.request.post("/api/backups")).status()).toBe(201);
-  await open(page, "/settings#backups");
-  const box = page.getByTestId("backup-password");
-  await expect(box).toContainText("aren't encrypted yet");
-  await box.getByLabel("New backup password").fill(first);
-  await box.getByLabel("Repeat it").fill(first);
-  await box.getByRole("button", { name: "Encrypt backups" }).click();
-  await expect(page.getByText("Backups are now encrypted.")).toBeVisible();
-
-  // The ones already made are encrypted too, and the file reads as nothing but the format's name.
-  const { backups } = (await (await page.request.get("/api/backups")).json()) as { backups: { name: string; encrypted: boolean }[] };
-  expect(backups.length).toBeGreaterThan(0);
-  expect(backups.filter((b) => !b.encrypted)).toEqual([]);
-  const raw = await (await page.request.get(`/api/backups/${backups[0].name}`)).body();
-  expect(raw.subarray(0, 15).toString()).toBe("JARVIS-BACKUP-1");
-  expect(raw.includes(Buffer.from("SQLite format 3"))).toBe(false);
-  expect((await page.request.post(`/api/backups/${backups[0].name}/decrypt`, { data: { password: "the wrong words" } })).status()).toBe(401);
-
-  // In the page: give the password and the plain database downloads.
-  const form = page.getByTestId("decrypt-backup");
-  await form.getByLabel("Backup password").fill(first);
-  const [download] = await Promise.all([page.waitForEvent("download"), form.getByRole("button", { name: "Download" }).click()]);
-  expect(download.suggestedFilename()).toMatch(/\.db$/);
-  expect(readFileSync((await download.path())!).subarray(0, 15).toString()).toBe("SQLite format 3");
-
-  // New backups are encrypted as they're made; a new password needs the current one, and opens them all.
-  const made = (await (await page.request.post("/api/backups")).json()).backup as { name: string; encrypted: boolean };
-  expect(made.encrypted).toBe(true);
-  expect((await page.request.put("/api/backups/password", { data: { next: second, current: "not the password" } })).status()).toBe(401);
-  expect((await page.request.put("/api/backups/password", { data: { next: second, current: first } })).status()).toBe(200);
-  const plain = await page.request.post(`/api/backups/${made.name}/decrypt`, { data: { password: second } });
-  expect((await plain.body()).subarray(0, 15).toString()).toBe("SQLite format 3");
-});

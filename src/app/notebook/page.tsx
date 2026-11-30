@@ -10,12 +10,11 @@ import { useFetch } from "@/lib/client/use-fetch";
 import type { Note, NoteSummary } from "@/lib/domain/notes";
 import { NoteEditor } from "@/components/notebook/NoteEditor";
 import { Suspended } from "@/components/Suspended";
-import { Badge, Button, EmptyState, Field, PageHeader, Spinner, cx, inputClass } from "@/components/ui";
+import { Button, EmptyState, Field, PageHeader, Spinner, cx, inputClass } from "@/components/ui";
 
 interface Folder {
   id: number;
   name: string;
-  isSample: boolean;
   count: number;
 }
 interface Listing {
@@ -41,7 +40,6 @@ function Notebook() {
   const { toast } = useApp();
   const folder = search.get("folder") ?? "";
   const tag = search.get("tag") ?? "";
-  const sample = search.get("includeSample") === "1";
   const noteId = Number(search.get("note")) || null;
   const [q, setQ] = useState(search.get("q") ?? "");
   const [query, setQuery] = useState(search.get("q") ?? "");
@@ -51,7 +49,6 @@ function Notebook() {
   if (folder) params.set("folder", folder);
   if (tag) params.set("tag", tag);
   if (query.trim()) params.set("q", query.trim());
-  if (sample) params.set("includeSample", "1");
   const { data, error, reload } = useFetch<Listing>(`/api/notes?${params}`);
   const open = useFetch<{ note: Note }>(noteId ? `/api/notes/${noteId}` : null);
 
@@ -180,7 +177,6 @@ function Notebook() {
                       <span className="num shrink-0 text-[12px] text-muted">{dateOnly(n.updatedAt)}</span>
                     </span>
                     <span className="mt-0.5 line-clamp-2 block text-[12.5px] text-muted">{n.preview || "Empty"}</span>
-                    {n.isSample && <Badge tone="info" className="mt-1">Sample</Badge>}
                   </Link>
                 </li>
               ))}
@@ -193,7 +189,7 @@ function Notebook() {
           {missing ? (
             <EmptyState title="That note isn't here" body="It may have been deleted." action={<Link href={hrefWith({ note: null })} scroll={false} className="text-[13.5px] text-ink underline underline-offset-2">Back to your notes</Link>} />
           ) : note ? (
-            <NoteEditor key={note.id} note={note} folders={data.folders} sample={sample} onChanged={reload} onDeleted={() => { reload(); router.push(hrefWith({ note: null }), { scroll: false }); }} onSaveTemplate={saveTemplate} />
+            <NoteEditor key={note.id} note={note} folders={data.folders} onChanged={reload} onDeleted={() => { reload(); router.push(hrefWith({ note: null }), { scroll: false }); }} onSaveTemplate={saveTemplate} />
           ) : noteId ? (
             <Spinner label="Opening the note" />
           ) : (

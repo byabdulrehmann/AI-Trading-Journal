@@ -7,7 +7,7 @@ import { recordActivity } from "@/lib/server/repo/activity";
 export async function GET() {
   const user = await requireUser();
   if (user instanceof Response) return user;
-  return json({ settings: getSettings(user.id) });
+  return json({ settings: await getSettings(user.id) });
 }
 
 export async function PATCH(req: Request) {
@@ -20,9 +20,9 @@ export async function PATCH(req: Request) {
     delete data.jarvis.provider;
     delete data.jarvis.model;
   }
-  const settings = updateSettings(user.id, data);
+  const settings = await updateSettings(user.id, data);
   const keys = [...Object.keys(data).filter((k) => k !== "jarvis"), ...Object.keys(data.jarvis ?? {}).map((k) => `jarvis.${k}`)];
   // Log after the update so turning tracking on is itself recorded, and turning it off is not.
-  recordActivity(user.id, "settings.changed", { settings: keys });
+  await recordActivity(user.id, "settings.changed", { settings: keys });
   return json({ settings });
 }

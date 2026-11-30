@@ -6,9 +6,8 @@ export async function GET(req: Request) {
   const user = await requireUser();
   if (user instanceof Response) return user;
   const q = new URL(req.url).searchParams;
-  const includeSample = q.get("includeSample") === "1";
-  if (q.get("alerts") === "1") return json({ alerts: challengeAlerts(user.id, includeSample) });
-  return json({ challenges: listChallenges(user.id, includeSample) });
+  if (q.get("alerts") === "1") return json({ alerts: await challengeAlerts(user.id) });
+  return json({ challenges: await listChallenges(user.id) });
 }
 
 export async function POST(req: Request) {
@@ -16,6 +15,6 @@ export async function POST(req: Request) {
   if (user instanceof Response) return user;
   const data = await body(req, ChallengeInput);
   if (data instanceof Response) return data;
-  const r = createChallenge(user.id, data);
+  const r = await createChallenge(user.id, data);
   return r.ok ? json({ challenge: r.challenge }, 201) : fail(r.reason, 422);
 }

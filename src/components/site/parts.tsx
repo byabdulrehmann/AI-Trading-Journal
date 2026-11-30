@@ -7,31 +7,32 @@ import { cx } from "@/components/ui";
 import { CTA_HREF, CTA_LABEL, Wordmark } from "./SiteNav";
 import { useReducedMotion, useScroller } from "./scroll";
 import { useSound } from "./sound";
+import { BRAND } from "@/lib/brand";
 
 export const SCREENS = {
-  dashboard: { src: "/site/screens/dashboard.webp", w: 2400, h: 1500, alt: "The Jarvis dashboard: KPI cards, the Jarvis Performance Score radar, cumulative and daily P&L charts, recent trades and a month calendar" },
-  calendar: { src: "/site/screens/calendar.webp", w: 1920, h: 1138, alt: "The Jarvis month calendar with each day's P&L, trade count and win rate, and weekly totals" },
-  kpis: { src: "/site/screens/kpi-row.webp", w: 1920, h: 492, alt: "Jarvis KPI cards: net P&L, trade win rate, profit factor, day win rate and average win to loss" },
-  score: { src: "/site/screens/score-card.webp", w: 736, h: 700, alt: "The Jarvis Performance Score radar with six axes" },
+  dashboard: { src: "/site/screens/dashboard.webp", w: 2400, h: 1500, alt: `The ${BRAND} dashboard: KPI cards, the ${BRAND} Performance Score radar, cumulative and daily P&L charts, recent trades and a month calendar` },
+  calendar: { src: "/site/screens/calendar.webp", w: 1920, h: 1138, alt: `The ${BRAND} month calendar with each day's P&L, trade count and win rate, and weekly totals` },
+  kpis: { src: "/site/screens/kpi-row.webp", w: 1920, h: 492, alt: `${BRAND} KPI cards: net P&L, trade win rate, profit factor, day win rate and average win to loss` },
+  score: { src: "/site/screens/score-card.webp", w: 736, h: 700, alt: `The ${BRAND} Performance Score radar with six axes` },
   cumulative: { src: "/site/screens/cumulative.webp", w: 888, h: 582, alt: "Daily net cumulative P&L chart" },
   daily: { src: "/site/screens/daily.webp", w: 890, h: 582, alt: "Net daily P&L bar chart" },
   trades: { src: "/site/screens/trades-card.webp", w: 736, h: 1044, alt: "Recent trades and open positions table" },
-  journal: { src: "/site/screens/journal.webp", w: 2400, h: 1500, alt: "The Jarvis trades list with filters, side, strategy, size, P&L and R" },
-  drawer: { src: "/site/screens/trade-drawer.webp", w: 2400, h: 1500, alt: "A single trade opened in Jarvis with its fills, costs and notes" },
-  reportsOverview: { src: "/site/screens/reports-overview.webp", w: 2400, h: 1500, alt: "Jarvis reports overview: P&L by period and the equity curve" },
-  reportsTime: { src: "/site/screens/reports-time.webp", w: 2400, h: 1500, alt: "Jarvis reports by time: a weekday and hour heatmap of results" },
-  reportsRisk: { src: "/site/screens/reports-risk.webp", w: 2400, h: 1500, alt: "Jarvis risk report: risk taken, R-multiples and holding time" },
-  reportsInstruments: { src: "/site/screens/reports-instruments.webp", w: 2400, h: 1500, alt: "Jarvis instruments report: results per symbol, side and asset class" },
-  reportsBehaviour: { src: "/site/screens/reports-behaviour.webp", w: 2400, h: 1500, alt: "Jarvis behaviour report: mistakes, tags, emotions and grades" },
-  patterns: { src: "/site/screens/patterns.webp", w: 2400, h: 1500, alt: "Jarvis patterns: rule-based findings such as losers held longer than winners" },
-  calendarPage: { src: "/site/screens/calendar-page.webp", w: 2400, h: 1500, alt: "The Jarvis calendar page with a selected day's trades" },
-  market: { src: "/site/screens/market.webp", w: 2400, h: 1500, alt: "Jarvis market context with an instrument bias and the economic calendar, shown with demo data" },
-  day: { src: "/site/screens/day.webp", w: 2400, h: 1500, alt: "The Jarvis daily journal with a pre-market plan and an end-of-day recap" },
-  playbooks: { src: "/site/screens/playbooks.webp", w: 2400, h: 1500, alt: "Jarvis playbooks comparing strategies side by side" },
+  journal: { src: "/site/screens/journal.webp", w: 2400, h: 1500, alt: `The ${BRAND} trades list with filters, side, strategy, size, P&L and R` },
+  drawer: { src: "/site/screens/trade-drawer.webp", w: 2400, h: 1500, alt: `A single trade opened in ${BRAND} with its fills, costs and notes` },
+  reportsOverview: { src: "/site/screens/reports-overview.webp", w: 2400, h: 1500, alt: `${BRAND} reports overview: P&L by period and the equity curve` },
+  reportsTime: { src: "/site/screens/reports-time.webp", w: 2400, h: 1500, alt: `${BRAND} reports by time: a weekday and hour heatmap of results` },
+  reportsRisk: { src: "/site/screens/reports-risk.webp", w: 2400, h: 1500, alt: `${BRAND} risk report: risk taken, R-multiples and holding time` },
+  reportsInstruments: { src: "/site/screens/reports-instruments.webp", w: 2400, h: 1500, alt: `${BRAND} instruments report: results per symbol, side and asset class` },
+  reportsBehaviour: { src: "/site/screens/reports-behaviour.webp", w: 2400, h: 1500, alt: `${BRAND} behaviour report: mistakes, tags, emotions and grades` },
+  patterns: { src: "/site/screens/patterns.webp", w: 2400, h: 1500, alt: `${BRAND} patterns: rule-based findings such as losers held longer than winners` },
+  calendarPage: { src: "/site/screens/calendar-page.webp", w: 2400, h: 1500, alt: `The ${BRAND} calendar page with a selected day's trades` },
+  market: { src: "/site/screens/market.webp", w: 2400, h: 1500, alt: `${BRAND} market context with an instrument bias and the economic calendar, shown with demo data` },
+  day: { src: "/site/screens/day.webp", w: 2400, h: 1500, alt: `The ${BRAND} daily journal with a pre-market plan and an end-of-day recap` },
+  playbooks: { src: "/site/screens/playbooks.webp", w: 2400, h: 1500, alt: `${BRAND} playbooks comparing strategies side by side` },
 } as const;
 export type ScreenKey = keyof typeof SCREENS;
 
-export const SAMPLE_NOTE = "Real Jarvis screen, shown with its built-in sample trades.";
+export const SAMPLE_NOTE = `Real ${BRAND} screen, shown with illustrative example trades.`;
 
 /** A real screen of the app. Presentation only: it's an image, so nothing in it can be operated. */
 export function Shot({ name, className, caption, priority, sizes = "(min-width: 1024px) 60vw, 100vw" }: { name: ScreenKey; className?: string; caption?: string | false; priority?: boolean; sizes?: string }) {
@@ -82,7 +83,7 @@ export function Arrow() {
 
 /** Built today, or still being built. Every feature claim on the site carries one. */
 export function Status({ kind }: { kind: "built" | "soon" | "needs-ai" }) {
-  if (kind === "built") return <span className="s-tag s-tag-built">In Jarvis today</span>;
+  if (kind === "built") return <span className="s-tag s-tag-built">In {BRAND} today</span>;
   if (kind === "needs-ai") return <span className="s-tag s-tag-needs">Built, needs your AI model</span>;
   return <span className="s-tag s-tag-soon">In development</span>;
 }
@@ -144,13 +145,13 @@ export function SiteFooter() {
       <div className="s-wrap grid gap-12 py-16 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div className="max-w-sm">
           <Wordmark />
-          <p className="mt-4 text-[14.5px] text-[var(--s-ink-soft)]">A trading journal and performance platform that runs on your own computer.</p>
+          <p className="mt-4 text-[14.5px] text-[var(--s-ink-soft)]">A trading journal and performance platform built on your own record.</p>
           <Link href={CTA_HREF} className="s-btn s-btn-ghost mt-6 h-10! text-[14px]!">{CTA_LABEL}<Arrow /></Link>
         </div>
         {[
           ["Product", [["/platform", "Platform"], ["/features", "Features"], ["/platform#mt5", "MT5, read-only"], ["/platform#technology", "Technology"]]],
           ["Company", [["/about", "About"], ["/contact", "Contact"], [CTA_HREF, "Early access"]]],
-          ["Jarvis", [["/login", "Sign in"], ["/signup", "Create an account"], ["/forgot-password", "Forgot password"], ["/home", "Home"]]],
+          [`${BRAND}`, [["/login", "Sign in"], ["/signup", "Create an account"], ["/forgot-password", "Forgot password"], ["/home", "Home"]]],
         ].map(([title, links]) => (
           <div key={title as string}>
             <p className="s-label mb-3">{title as string}</p>
@@ -163,8 +164,13 @@ export function SiteFooter() {
         ))}
       </div>
       <div className="s-wrap border-t border-[var(--s-line)] py-8">
+        <ul className="mb-5 flex flex-wrap gap-x-6 gap-y-2" aria-label="Legal">
+          {[["/terms", "Terms"], ["/privacy", "Privacy"], ["/cookies", "Cookies"]].map(([href, label]) => (
+            <li key={href}><Link href={href} className="s-link text-[13.5px]">{label}</Link></li>
+          ))}
+        </ul>
         <p className="max-w-4xl text-[12.5px] leading-relaxed text-[var(--s-muted)]">
-          Jarvis is software for reviewing your own trading. It doesn&apos;t give investment advice, signals or recommendations, and it never places trades: MT5 accounts connect with the read-only investor password. Trading foreign exchange, metals and other leveraged products carries a high risk of loss and is not suitable for everyone. Product screens on this site show Jarvis&apos;s built-in sample data, not real results.
+          {BRAND} is software for reviewing your own trading. It doesn&apos;t give investment advice, signals or recommendations, and it never places trades: MT5 accounts connect through a read-only connector that has no trading code and never handles a password. Trading foreign exchange, metals and other leveraged products carries a high risk of loss and is not suitable for everyone. Product screens on this site show illustrative example trades, not real results.
         </p>
       </div>
     </footer>

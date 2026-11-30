@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client/api";
+import { useApp } from "@/lib/client/app-state";
 import type { Positioning as Data } from "@/lib/server/market/cot";
 import { FACTOR_LABELS } from "@/lib/domain/macro";
 import { Sparkline } from "@/components/charts";
-import { Card, CardHeader, Notice, Spinner, cx } from "@/components/ui";
+import { Button, Card, CardHeader, Notice, Spinner, cx } from "@/components/ui";
 
 const signed = (n: number, digits = 0) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: digits })}`;
 
@@ -21,7 +22,7 @@ function ScoreBar({ score }: { score: number }) {
   );
 }
 
-/** Jarvis's own scorecard from the CFTC's weekly Commitments of Traders report: real data, unlike the rest of this page. */
+/** The instruments with their latest prices, and the scorecard: CFTC positioning, FRED macro, the user's calendar and the provider's daily prices. */
 export function Positioning() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +31,7 @@ export function Positioning() {
     api<Data>("/api/market/positioning").then(setData).catch((e) => setError(e.message));
   }, []);
 
-  // Daily prices are read from MT5 in the background: ask again until they're in.
+  // Daily prices are read from the provider in the background: ask again until they're in.
   const reading = data?.prices.status === "reading";
   useEffect(() => {
     if (!reading) return;
@@ -39,6 +40,8 @@ export function Positioning() {
   }, [reading, data]);
 
   return (
+    <>
+    {data && <Instruments data={data} />}
     <Card className="mb-6" data-testid="positioning">
       <CardHeader
         title="Speculator positioning"
@@ -112,13 +115,73 @@ export function Positioning() {
       {data && <PricesTable prices={data.prices} />}
       {data && !data.macro.configured && (
         <p className="mt-4 text-[13px] text-ink-soft">
-          Add a free FRED key in <Link href="/settings#market-data" className="underline underline-offset-2">Settings, Market data</Link> to blend each economy&rsquo;s interest rate, growth and jobs into the pairs. Only the owner of this Jarvis can add it.
+          Add a free FRED key in <Link href="/settings#market-data" className="underline underline-offset-2">Settings, Market data</Link> to blend each economy&rsquo;s interest rate, growth and jobs into the pairs. Only an administrator can add it.
         </p>
       )}
       {data && (
         <p className="mt-4 text-[12.5px] text-muted">
           Positioning is non-commercial (large speculator) futures positions. A pair scores its base against its quote: positive means speculators, and whatever else is scored, favour the base.{data.surprises.some((x) => x.score !== null) && " Surprises weigh each release from the last 30 days on your calendar as a beat or a miss against its forecast, high impact three times low; for unemployment and jobless claims, lower is the beat."}{data.prices.pairs.length > 0 && " Seasonality is how this calendar month went in past full years (at least five); trend is where the latest close sits against its 20, 50 and 200-day averages."}{data.macro.currencies.length > 0 && " Macro compares the eight economies with each other: higher rates, hikes, growth and falling unemployment score higher. FRED has no current euro area unemployment rate, so the euro is scored without it."} Crowded means the top or bottom tenth of the 3-year range, where positioning has the least room left. Context for your review, not a signal to trade.
         </p>
+      )}
+      {data && data.macro.currencies.length > 0 && (
+        <p className="mt-3 text-[12px] text-muted" data-testid="fred-notice">
+          This product uses the FRED&reg; API but is not endorsed or certified by the Federal Reserve Bank of St. Louis. Macro series: Board of Governors of the Federal Reserve System and U.S. Bureau of Labor Statistics; Organization for Economic Co-operation and Development, Main Economic Indicators; Eurostat, &copy; European Union; European Central Bank. Retrieved from FRED, Federal Reserve Bank of St. Louis.
+        </p>
+      )}
+    </Card>
+    </>
+  );
+}
+
+/** Gold first, then the pairs you follow, then the rest: last close, its change, a month of closes and the pair's bias. */
+function Instruments({ data }: { data: Data }) {
+  const { settings, saveSettings } = useApp();
+  const followed = settings?.followedInstruments ?? [];
+  const toggle = (s: string) => void saveSettings({ followedInstruments: followed.includes(s) ? followed.filter((x) => x !== s) : [...followed, s] });
+  const rank = (s: string) => (s === "XAUUSD" ? 2 : followed.includes(s) ? 1 : 0);
+  const rows = [...data.prices.pairs].sort((a, b) => rank(b.symbol) - rank(a.symbol));
+  const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: n < 10 ? 5 : 2, minimumFractionDigits: n < 10 ? 4 : 2 });
+  return (
+    <Card className="mb-6" data-testid="instruments">
+      <CardHeader title="Instruments" subtitle={data.prices.source ? `Daily closes from ${data.prices.source}. Bias is the pair's score below, not a signal to trade.` : "Latest prices and each pair's bias."} />
+      {!rows.length ? (
+        <p className="text-[13px] text-ink-soft">{data.prices.status === "reading" ? "Reading daily prices…" : (data.prices.notice ?? "No prices yet.")}</p>
+      ) : (
+        <div className="min-w-0 overflow-x-auto">
+          <table className="w-full text-[13.5px]">
+            <caption className="sr-only">Instruments with their last daily close, its change and the pair&rsquo;s bias</caption>
+            <thead className="text-left text-[12.5px] text-muted">
+              <tr className="border-b border-line">
+                <th scope="col" className="py-1.5 pr-3 font-normal">Instrument</th>
+                <th scope="col" className="hidden py-1.5 pr-3 font-normal sm:table-cell"><span className="sr-only">The last 30 daily closes</span></th>
+                <th scope="col" className="py-1.5 pr-3 text-right font-normal">Last</th>
+                <th scope="col" className="py-1.5 pr-3 font-normal">Bias</th>
+                <th scope="col" className="py-1.5 font-normal"><span className="sr-only">Follow</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p) => {
+                const pair = data.pairs.find((x) => x.symbol === p.symbol);
+                const isFollowed = followed.includes(p.symbol);
+                return (
+                  <tr key={p.symbol} className="border-b border-line">
+                    <td className="py-1.5 pr-3">
+                      <span className="font-medium">{p.symbol}</span>
+                      {isFollowed && <span className="ml-2 text-[12px] text-ink-soft">Following</span>}
+                    </td>
+                    <td className="hidden py-1.5 pr-3 sm:table-cell">{p.recent.length > 1 && <Sparkline values={p.recent} up={(p.changePct ?? 0) >= 0} />}</td>
+                    <td className="num whitespace-nowrap py-1.5 pr-3 text-right">
+                      <div>{fmt(p.last)}</div>
+                      {p.changePct !== null && <div className={cx("text-[12.5px]", p.changePct >= 0 ? "text-profit" : "text-loss")}>{p.changePct >= 0 ? "+" : "−"}{Math.abs(p.changePct).toFixed(2)}%</div>}
+                    </td>
+                    <td className="whitespace-nowrap py-1.5 pr-3">{pair ? <><span className="capitalize">{pair.bias}</span> <span className="num text-ink-soft">{signed(pair.score, 2)}</span></> : <span className="text-muted">not scored</span>}</td>
+                    <td className="py-1.5 text-right"><Button size="sm" variant="ghost" onClick={() => toggle(p.symbol)} aria-label={`${isFollowed ? "Unfollow" : "Follow"} ${p.symbol}`}>{isFollowed ? "Unfollow" : "Follow"}</Button></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </Card>
   );
@@ -208,20 +271,19 @@ function SurpriseTable({ surprises }: { surprises: Data["surprises"] }) {
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const side = (v: boolean | null) => (v === null ? "not enough data" : v ? "above" : "below");
 
-/** Each pair's past record in this month, and where it sits against its averages, from the user's broker. */
+/** Each pair's past record in this month, and where it sits against its averages, from the provider's daily closes. */
 function PricesTable({ prices }: { prices: Data["prices"] }) {
   if (!prices.pairs.length)
     return (
       <p className="mt-4 text-[13px] text-ink-soft">
-        {prices.status === "reading" ? "Reading daily prices from your MT5 account for seasonality and trend…" : (prices.notice ?? "Seasonality and trend come from daily prices in a connected MT5 account.")}
-        {prices.status !== "reading" && <> Connect one under <Link href="/accounts" className="underline underline-offset-2">Accounts</Link>.</>}
+        {prices.status === "reading" ? "Reading daily prices for seasonality and trend…" : (prices.notice ?? "Seasonality and trend come from daily prices, which aren't in yet.")}
       </p>
     );
   const month = MONTHS[new Date().getMonth()];
   return (
     <section className="mt-6 min-w-0 overflow-x-auto">
-      <h3 className="mb-1 text-[13px] font-medium text-muted">Seasonality and trend, from your broker&rsquo;s daily prices</h3>
-      {prices.status === "reading" && <p className="mb-1 text-[12.5px] text-muted">Still reading some pairs from MT5&hellip;</p>}
+      <h3 className="mb-1 text-[13px] font-medium text-muted">Seasonality and trend, from {prices.source ?? "daily prices"}</h3>
+      {prices.status === "reading" && <p className="mb-1 text-[12.5px] text-muted">Still reading some pairs&hellip;</p>}
       {prices.notice && <p className="mb-1 text-[12.5px] text-muted">{prices.notice}</p>}
       <table className="w-full text-[13.5px]">
         <caption className="sr-only">Each pair&rsquo;s record in {month} of past years, and its trend</caption>
@@ -239,7 +301,6 @@ function PricesTable({ prices }: { prices: Data["prices"] }) {
             <tr key={p.symbol} className="border-b border-line">
               <td className="py-1.5 pr-3">
                 <span className="font-medium">{p.symbol}</span>
-                {p.brokerSymbol !== p.symbol && <span className="ml-1.5 text-[12px] text-muted">{p.brokerSymbol}</span>}
               </td>
               {p.seasonality ? (
                 <>

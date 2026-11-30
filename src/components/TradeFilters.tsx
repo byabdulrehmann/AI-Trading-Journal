@@ -15,7 +15,6 @@ const SOURCES = [
   ["manual", "Manual"],
   ["csv", "Imported"],
   ["mt5", "MT5"],
-  ["sample", "Sample"],
   ["backtest", "Backtest"],
 ];
 const OUTCOMES = [
@@ -96,9 +95,6 @@ export function TradeFilters({ filters, dates = true, source, outcome, plan, uni
   const range = get("range");
 
   const accountId = get("accountId");
-  const includeSample = get("includeSample") === "1";
-  const viewingSample = get("source") === "sample" || Boolean(accounts.find((a) => String(a.id) === accountId)?.isSample);
-  const sampleHidden = facets?.hasSample && !includeSample && !viewingSample && !accountId;
 
   const nameOf = (options: string[][], v: string) => options.find(([k]) => k === v)?.[1] ?? v;
   const rangeLabel = range === "custom" ? [get("from"), get("to")].filter(Boolean).join(" to ") || "Custom" : DATE_PRESETS.find((p) => p.value === range)?.label;
@@ -169,7 +165,7 @@ export function TradeFilters({ filters, dates = true, source, outcome, plan, uni
               <input type="date" aria-label="To date" className="num h-11 min-w-0 flex-1 border-b border-line-strong bg-transparent px-1 text-[16px] text-ink sm:h-8 sm:flex-none sm:text-[13px]" value={get("to")} min={get("from") || undefined} onChange={(e) => set({ to: e.target.value })} />
             </span>
           )}
-          <Select label="Account" value={accountId} onChange={(v) => set({ accountId: v })} options={[["", "All accounts"], ...accounts.map((a) => [String(a.id), a.name + (a.source === "backtest" ? " (backtest)" : "") + (a.isSample ? " (sample)" : "") + (a.archived ? " (archived)" : "")])]} />
+          <Select label="Account" value={accountId} onChange={(v) => set({ accountId: v })} options={[["", "All accounts"], ...accounts.map((a) => [String(a.id), a.name + (a.source === "backtest" ? " (backtest)" : "") + (a.archived ? " (archived)" : "")])]} />
           <Select label="Instrument" value={get("symbol")} onChange={(v) => set({ symbol: v })} options={[["", "All instruments"], ...(facets?.symbols ?? []).map((s) => [s, s])]} />
           <Select label="Strategy" value={get("strategy")} onChange={(v) => set({ strategy: v })} options={[["", "All strategies"], ...(facets?.strategies ?? []).map((s) => [s, s])]} />
           {source && <Select label="Source" value={get("source")} onChange={(v) => set({ source: v })} options={SOURCES} />}
@@ -200,18 +196,6 @@ export function TradeFilters({ filters, dates = true, source, outcome, plan, uni
         </div>
       </div>
       {units && unitNote && <p role="note" data-testid="unit-note" className="mt-1 text-[13px] text-muted">{unitNote}</p>}
-      {sampleHidden && (
-        <p role="note" className="mt-1 flex flex-wrap items-center gap-x-3 text-[13px] text-muted">
-          Sample trades are hidden, so what you see here is only your own record.
-          <button type="button" className="min-h-11 text-ink-soft underline underline-offset-2 hover:text-ink sm:min-h-6" onClick={() => set({ includeSample: "1" })}>Include sample data</button>
-        </p>
-      )}
-      {(includeSample || viewingSample) && facets?.hasSample && (
-        <p role="note" className="mt-1 flex flex-wrap items-center gap-x-3 text-[13px] text-info">
-          These figures include made-up sample trades. They aren&apos;t real results.
-          {includeSample && <button type="button" className="min-h-11 text-ink-soft underline underline-offset-2 hover:text-ink sm:min-h-6" onClick={() => set({ includeSample: null })}>Hide sample data</button>}
-        </p>
-      )}
     </div>
   );
 }

@@ -9,12 +9,12 @@ import { getSettings } from "@/lib/server/repo/settings";
 export async function GET() {
   const user = await requireUser();
   if (user instanceof Response) return user;
-  const settings = getSettings(user.id);
-  const ctx = buildContext(user.id, settings);
-  const active = withAiKey(user.id, () => resolveActive(settings));
+  const settings = await getSettings(user.id);
+  const ctx = await buildContext(user.id, settings);
+  const active = await withAiKey(user.id, () => resolveActive(settings));
   return json({
     provider: active.provider.label,
-    external: withAiKey(user.id, () => active.provider.status().external),
+    external: await withAiKey(user.id, () => active.provider.status().external),
     disclosure: ctx.disclosure,
     sample: { recentTrades: ctx.recentTrades.slice(0, 3), memories: ctx.memories, patterns: ctx.patterns.map((p) => p.title) },
   });

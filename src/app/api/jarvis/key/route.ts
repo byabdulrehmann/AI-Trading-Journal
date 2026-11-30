@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { rateLimited, requireOwner, requireUser } from "@/lib/server/auth";
+import { rateLimited, requireAdmin, requireUser } from "@/lib/server/auth";
 import { FREE_KEY_PROVIDERS, hasFreeKey, hasOwnKey, keyFor, saveFreeKey, saveOwnKey, setSharingOwnerKey, sharingOwnerKey, withGivenKey } from "@/lib/server/ai/key";
 import { getProvider } from "@/lib/server/ai/registry";
 import { ProviderError } from "@/lib/server/ai/types";
@@ -10,13 +10,13 @@ import { body, fail, json } from "@/lib/server/http";
 export async function GET() {
   const user = await requireUser();
   if (user instanceof Response) return user;
-  const using = keyFor(user.id);
+  const using = await keyFor(user.id);
   return json({
-    ownKey: hasOwnKey(user.id),
+    ownKey: await hasOwnKey(user.id),
     using: using ? (using.own ? "own" : "owner") : "none",
-    ownerSharing: sharingOwnerKey(),
+    ownerSharing: await sharingOwnerKey(),
     ownerHasKey: !!process.env.ANTHROPIC_API_KEY,
-    free: Object.fromEntries(FREE_KEY_PROVIDERS.map((p) => [p, hasFreeKey(user.id, p)])),
+    free: Object.fromEntries(await Promise.all(FREE_KEY_PROVIDERS.map(async (p) => [p, await hasFreeKey(user.id, p)]))),
   });
 }
 
@@ -32,16 +32,16 @@ export async function PUT(req: Request) {
   if (user instanceof Response) return user;
   const data = await body(req, Save);
   if (data instanceof Response) return data;
-  if (rateLimited(`ai-key:${user.id}`, 10)) return fail("Too many attempts. Try again in 15 minutes.", 429);
+  if (await rateLimited(`ai-key:${user.id}`, 10)) return fail("Too many attempts. Try again in 15 minutes.", 429);
   const name = NAMES[data.provider];
   try {
     await withGivenKey(data.key, () => getProvider(data.provider)!.listModels(AbortSignal.timeout(15_000)));
   } catch (err) {
     return fail(err instanceof ProviderError && err.kind === "auth" ? `${name} didn't accept that key.` : `Couldn't check the key with ${name}. Try again in a moment.`, 422);
   }
-  if (data.provider === "anthropic") saveOwnKey(user.id, data.key);
-  else saveFreeKey(user.id, data.provider, data.key);
-  audit(user.id, "ai_key.saved", "user", user.id, { provider: data.provider });
+  if (data.provider === "anthropic") await saveOwnKey(user.id, data.key);
+  else await saveFreeKey(user.id, data.provider, data.key);
+  await audit(user.id, "ai_key.saved", "user", user.id, { provider: data.provider });
   return json({ ok: true });
 }
 
@@ -51,19 +51,19 @@ export async function DELETE(req: Request) {
   if (user instanceof Response) return user;
   const provider = Provider.safeParse(new URL(req.url).searchParams.get("provider") ?? undefined);
   if (!provider.success) return fail("Unknown provider.", 400);
-  if (provider.data === "anthropic") saveOwnKey(user.id, null);
-  else saveFreeKey(user.id, provider.data, null);
-  audit(user.id, "ai_key.removed", "user", user.id, { provider: provider.data });
+  if (provider.data === "anthropic") await saveOwnKey(user.id, null);
+  else await saveFreeKey(user.id, provider.data, null);
+  await audit(user.id, "ai_key.removed", "user", user.id, { provider: provider.data });
   return json({ ok: true });
 }
 
 /** Owner only: whether accounts without a key of their own may use the owner's. */
 export async function PATCH(req: Request) {
-  const user = await requireOwner();
+  const user = await requireAdmin();
   if (user instanceof Response) return user;
   const data = await body(req, z.object({ share: z.boolean() }));
   if (data instanceof Response) return data;
-  setSharingOwnerKey(data.share);
-  audit(user.id, data.share ? "ai_key.shared" : "ai_key.unshared");
+  await setSharingOwnerKey(data.share);
+  await audit(user.id, data.share ? "ai_key.shared" : "ai_key.unshared");
   return json({ ownerSharing: data.share });
 }

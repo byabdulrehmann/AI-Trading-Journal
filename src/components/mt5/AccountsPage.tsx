@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, fieldErrors } from "@/lib/client/api";
+import { api } from "@/lib/client/api";
 import { dateTime, money, toneOf, zoneName } from "@/lib/client/format";
 import { Badge, Button, EmptyState, Field, Notice, PageHeader, Spinner, cx, inputClass } from "@/components/ui";
 import type { ConnectionStatus } from "@/lib/server/repo/mt5";
@@ -40,9 +40,8 @@ function age(seconds: number | null) {
 }
 
 function StateWords({ c }: { c: ConnectionStatus }) {
-  if (c.state === "syncing") return <Badge tone="info">Syncing</Badge>;
-  if (c.state === "disconnected") return <Badge>Disconnected</Badge>;
-  if (c.state === "error" || c.state === "auth_failed") return <Badge tone="loss">Error</Badge>;
+  if (c.state === "disconnected") return <Badge>Waiting for the connector</Badge>;
+  if (c.state === "error") return <Badge tone="loss">Error</Badge>;
   if (c.stale) return <Badge tone="warn">Stale</Badge>;
   return <Badge>Connected</Badge>;
 }
@@ -56,60 +55,105 @@ function Figure({ label, value, tone }: { label: string; value: React.ReactNode;
   );
 }
 
-function ConnectForm({ onConnected }: { onConnected: () => void }) {
-  const [login, setLogin] = useState("");
-  const [server, setServer] = useState("");
-  const [password, setPassword] = useState("");
+interface Token {
+  id: number;
+  label: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+/**
+ * Connecting MT5: a token made here, and the connector (an Expert Advisor) the user runs in their own terminal. No MT5
+ * password ever reaches the site; the connector reads the account it runs in and sends it with the token.
+ */
+function ConnectorSetup({ onChange }: { onChange: () => void }) {
+  const [tokens, setTokens] = useState<Token[] | null>(null);
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [issues, setIssues] = useState<Record<string, string>>({});
+  const address = typeof window === "undefined" ? "" : window.location.origin;
 
-  async function submit(e: React.FormEvent) {
+  const load = useCallback(() => api<{ tokens: Token[] }>("/api/connectors").then((r) => setTokens(r.tokens), (e) => setError(message(e))), []);
+  useEffect(() => {
+    const t = setTimeout(() => void load(), 0);
+    return () => clearTimeout(t);
+  }, [load]);
+
+  async function make(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    setIssues({});
     try {
-      await api("/api/mt5/connect", { method: "POST", json: { login, server, password } });
-      setLogin("");
-      setServer("");
-      onConnected();
+      const r = await api<{ token: string }>("/api/connectors", { method: "POST", json: { label } });
+      setFresh(r.token);
+      setLabel("");
+      await load();
     } catch (err) {
-      setIssues(fieldErrors(err));
       setError(message(err));
     } finally {
-      setPassword(""); // Never kept in the page after an attempt.
       setBusy(false);
     }
   }
 
+  async function revoke(t: Token) {
+    if (!confirm(`Revoke ${t.label ? `"${t.label}"` : "this token"}? A connector using it stops sending from its next report. Trades already here stay.`)) return;
+    try {
+      await api(`/api/connectors/${t.id}`, { method: "DELETE" });
+      await load();
+      onChange();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+
   return (
-    <section className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-3 border-t border-line py-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-3 border-t border-line py-5 lg:grid-cols-[15rem_minmax(0,1fr)]" data-testid="connector-setup">
       <div>
-        <h2 className="text-[15px] font-medium text-ink">Connect an MT5 account</h2>
-        <p className="mt-0.5 text-[13px] text-muted">Read-only. Jarvis can&apos;t place, change or close trades.</p>
+        <h2 className="text-[15px] font-medium text-ink">Connect MetaTrader 5</h2>
+        <p className="mt-0.5 text-[13px] text-muted">A small connector in your own MT5 sends closed trades, open positions and balance every minute. It can&apos;t trade, and no MT5 password is ever sent.</p>
       </div>
-      <form onSubmit={submit} className="grid min-w-0 gap-3 sm:grid-cols-3">
-        <Field label="Account number" error={issues.login}>
-          {(p) => <input {...p} className={cx(inputClass, "num")} inputMode="numeric" autoComplete="off" value={login} onChange={(e) => setLogin(e.target.value)} required />}
-        </Field>
-        <Field label="Server" error={issues.server} hint="Exactly as MT5 shows it, such as Broker-Live01">
-          {(p) => <input {...p} className={inputClass} autoComplete="off" value={server} onChange={(e) => setServer(e.target.value)} required />}
-        </Field>
-        <Field label="Investor password" error={issues.password} hint="Not your main password">
-          {(p) => <input {...p} className={inputClass} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required />}
-        </Field>
-        <div className="sm:col-span-3">
-          <p className="max-w-3xl text-[13px] text-muted">
-            Use the investor password: it can only read, so nothing here can trade even if something goes wrong. It is stored encrypted on this computer and never shown again. Jarvis logs in through its own separate MT5 terminal, so a terminal you have open stays as it is.
-          </p>
-          {error && <p role="alert" className="mt-2 border-l-2 border-loss bg-loss-soft px-3 py-2 text-[13px]">{error}</p>}
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <Button type="submit" variant="primary" disabled={busy}>{busy ? "Connecting" : "Connect"}</Button>
-            {busy && <Spinner label="Starting the terminal and logging in. The first time can take a few minutes." />}
-          </div>
-        </div>
-      </form>
+      <div className="min-w-0 space-y-4">
+        <ol className="max-w-3xl list-decimal space-y-2 pl-5 text-[13.5px] text-ink-soft">
+          <li>Make a connector token below and copy it. It&apos;s shown once.</li>
+          <li><a href="/connectors/JournalSync.mq5" download className="font-medium text-ink underline underline-offset-2">Download the connector</a>. In MT5, open File &gt; Open Data Folder, put it in <span className="font-mono text-[12.5px]">MQL5\Experts</span>, then open it in MetaEditor and press Compile.</li>
+          <li>In MT5, open Tools &gt; Options &gt; Expert Advisors, tick &ldquo;Allow WebRequest for listed URL&rdquo; and add <span className="break-all font-mono text-[12.5px] text-ink">{address}</span>.</li>
+          <li>Drag JournalSync onto any one chart and paste this address and your token. Keep MT5 running: the first report brings in your history, then it reports every minute.</li>
+        </ol>
+
+        {fresh && (
+          <Notice tone="info">
+            <span className="block font-medium">Your new token. Copy it now: it won&apos;t be shown again.</span>
+            <span className="mt-1 block break-all font-mono text-[12.5px]" data-testid="fresh-token">{fresh}</span>
+            <span className="mt-2 flex gap-2">
+              <Button size="sm" onClick={() => void navigator.clipboard?.writeText(fresh)}>Copy</Button>
+              <Button size="sm" variant="ghost" onClick={() => setFresh(null)}>Done</Button>
+            </span>
+          </Notice>
+        )}
+
+        <form onSubmit={make} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <Field label="Name (optional)" hint="Which terminal it's for, such as Office PC" className="sm:w-64">
+            {(p) => <input {...p} className={inputClass} maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} />}
+          </Field>
+          <Button type="submit" variant="primary" disabled={busy} className="sm:mb-5">{busy ? "Making it" : "Make a connector token"}</Button>
+        </form>
+        {error && <p role="alert" className="border-l-2 border-loss bg-loss-soft px-3 py-2 text-[13px]">{error}</p>}
+
+        {tokens && tokens.length > 0 && (
+          <ul className="divide-y divide-line border-y border-line text-[13.5px]" aria-label="Connector tokens">
+            {tokens.map((t) => (
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
+                <span className="min-w-0">
+                  <span className="text-ink">{t.label || "Connector token"}</span>
+                  <span className="ml-2 text-[12.5px] text-muted">made {dateTime(t.createdAt)}, {t.lastUsedAt ? `last report ${dateTime(t.lastUsedAt)}` : "not used yet"}</span>
+                </span>
+                <Button size="sm" variant="ghost" onClick={() => void revoke(t)} aria-label={`Revoke ${t.label || "connector token"}`}>Revoke</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
@@ -132,7 +176,7 @@ function PositionsTable({ accountId, currency, syncKey }: { accountId: number; c
 
   if (error) return <p className="text-[13px] text-loss">{error}</p>;
   if (!positions) return <Spinner label="Loading open positions" />;
-  if (positions.length === 0) return <p className="text-[13px] text-muted">No open positions at the last sync.</p>;
+  if (positions.length === 0) return <p className="text-[13px] text-muted">No open positions at the last report.</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[720px] text-[13px]">
@@ -162,27 +206,11 @@ function PositionsTable({ accountId, currency, syncKey }: { accountId: number; c
   );
 }
 
-function ConnectionCard({ c, onChange }: { c: ConnectionStatus; onChange: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [interval, setIntervalValue] = useState(String(c.intervalSeconds));
+function ConnectionCard({ c }: { c: ConnectionStatus }) {
   const currency = c.currency ?? "USD";
   const connected = c.state !== "disconnected";
   // Without a snapshot there is nothing to show, and a blank is more honest than a zero.
   const v = (n: number | null) => money(n, currency);
-
-  async function run(fn: () => Promise<unknown>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-    } catch (err) {
-      setError(message(err));
-    } finally {
-      setBusy(false);
-      onChange();
-    }
-  }
 
   return (
     <section className="border-t border-line py-4">
@@ -195,18 +223,11 @@ function ConnectionCard({ c, onChange }: { c: ConnectionStatus; onChange: () => 
       </div>
       <div className="mt-3 space-y-3">
         <dl className="flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
-          <div className="flex gap-1.5"><dt className="text-muted">Last successful sync, {zoneName()}</dt><dd className="num text-ink">{dateTime(c.lastSuccessAt)}</dd></div>
+          <div className="flex gap-1.5"><dt className="text-muted">Last report, {zoneName()}</dt><dd className="num text-ink">{dateTime(c.lastSuccessAt)}</dd></div>
           <div className="flex gap-1.5"><dt className="text-muted">Data age</dt><dd className={cx("num", c.stale ? "font-medium text-warn" : "text-ink")}>{age(c.dataAgeSeconds)}</dd></div>
-          {!c.syncEnabled && connected && <div className="text-ink-soft">Automatic sync is off</div>}
         </dl>
-        {c.stale && connected && c.lastSuccessAt && <Notice>These figures are from the last successful sync and may be out of date.</Notice>}
+        {c.stale && connected && c.lastSuccessAt && <Notice>These figures are from the connector&apos;s last report and may be out of date. Check that MT5 is running with JournalSync on a chart.</Notice>}
         {c.lastError && <p role="alert" className="border-l-2 border-loss bg-loss-soft px-3 py-2 text-[13px]">{c.lastError}</p>}
-        {error && <p role="alert" className="border-l-2 border-loss bg-loss-soft px-3 py-2 text-[13px]">{error}</p>}
-        {c.masterPasswordWarning && connected && (
-          <p role="alert" className="border-l-2 border-loss bg-loss-soft px-3 py-2 text-[13px]">
-            This login is allowed to trade, which suggests it is your main password rather than the investor password. Jarvis never trades, but it would be safer to disconnect and reconnect with the investor password.
-          </p>
-        )}
         {c.syncNote && <p className="text-[13px] text-muted">{c.syncNote}</p>}
 
         {connected && c.snapshotAt && (
@@ -222,20 +243,7 @@ function ConnectionCard({ c, onChange }: { c: ConnectionStatus; onChange: () => 
           </dl>
         )}
 
-        {connected && (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button size="sm" disabled={busy || c.state === "syncing"} onClick={() => run(() => api("/api/mt5/sync", { method: "POST", json: { accountId: c.accountId } }))}>Sync now</Button>
-            <label className="flex items-center gap-2 text-[13px] text-ink-soft">
-              Every
-              <input className={cx(inputClass, "num !h-8 !w-20")} type="number" min={30} max={86400} value={interval} onChange={(e) => setIntervalValue(e.target.value)} aria-label="Sync interval in seconds" />
-              seconds
-            </label>
-            <Button size="sm" variant="ghost" disabled={busy || Number(interval) === c.intervalSeconds} onClick={() => run(() => api("/api/mt5/settings", { method: "PATCH", json: { accountId: c.accountId, intervalSeconds: Number(interval) } }))}>Save</Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => api("/api/mt5/settings", { method: "PATCH", json: { accountId: c.accountId, enabled: !c.syncEnabled } }))}>{c.syncEnabled ? "Pause sync" : "Resume sync"}</Button>
-            <Button size="sm" variant="danger" disabled={busy} onClick={() => confirm("Disconnect? The stored password is deleted. Your trades and notes stay.") && run(() => api("/api/mt5/disconnect", { method: "POST", json: { accountId: c.accountId } }))}>Disconnect</Button>
-          </div>
-        )}
-        {!connected && <p className="text-[13px] text-muted">The stored password was deleted. Past trades stay in your journal. Connect again with the same account number and server to resume.</p>}
+        {!connected && <p className="text-[13px] text-muted">No report from this account yet. Past trades stay in your journal. Set up the connector above in this account&apos;s MT5, and it picks up from here.</p>}
       </div>
       {connected && c.snapshotAt && (
         <div className="mt-4">
@@ -277,12 +285,12 @@ export function AccountsPage() {
 
   return (
     <>
-      <PageHeader title="Accounts" description="Your trading accounts and their read-only MT5 connections." />
+      <PageHeader title="Accounts" description="Your trading accounts, and MT5 accounts reporting through the connector." />
       {error && <p role="alert" className="mb-4 border-l-2 border-loss bg-loss-soft px-3 py-2 text-[13px]">{error}</p>}
       {!connections && !error && <Spinner label="Reading your connections" />}
-      {connections?.map((c) => <ConnectionCard key={c.accountId} c={c} onChange={load} />)}
-      {connections?.length === 0 && <EmptyState title="No MT5 account connected" body="Connect one below to bring in its trades, balance and open positions automatically." />}
-      {connections && <ConnectForm onConnected={load} />}
+      {connections?.map((c) => <ConnectionCard key={c.accountId} c={c} />)}
+      {connections?.length === 0 && <EmptyState title="No MT5 account connected" body="Set up the connector below to bring in an account's trades, balance and open positions automatically." />}
+      {connections && <ConnectorSetup onChange={load} />}
       {others.length > 0 && (
         <section className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-3 border-t border-line py-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
           <div>

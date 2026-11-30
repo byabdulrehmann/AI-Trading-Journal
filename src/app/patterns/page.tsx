@@ -94,7 +94,7 @@ function Patterns() {
       {active.length === 0 ? (
         <EmptyState
           title={hasTrades ? "No patterns stand out" : "No trades to check yet"}
-          body={hasTrades ? "None of the rules fire on these records. Keep recording stops, emotions and plan answers: most rules need a few weeks of trades." : "Log or import trades, or include the sample data above, and patterns appear here."}
+          body={hasTrades ? "None of the rules fire on these records. Keep recording stops, emotions and plan answers: most rules need a few weeks of trades." : "Log or import trades, and patterns appear here."}
           action={filters.active ? <Button onClick={filters.clear}>Clear filters</Button> : undefined}
         />
       ) : (

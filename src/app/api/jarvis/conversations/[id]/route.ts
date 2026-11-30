@@ -13,8 +13,8 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/jarvis/conversa
   const user = await requireUser();
   if (user instanceof Response) return user;
   const id = idParam((await ctx.params).id);
-  if (!id || !conversationExists(user.id, id)) return fail("Conversation not found.", 404);
-  return json({ messages: listMessages(id) });
+  if (!id || !await conversationExists(user.id, id)) return fail("Conversation not found.", 404);
+  return json({ messages: await listMessages(id) });
 }
 
 /** Saves a reply the in-browser model wrote (see the chat route). */
@@ -22,16 +22,16 @@ export async function POST(req: Request, ctx: RouteContext<"/api/jarvis/conversa
   const user = await requireUser();
   if (user instanceof Response) return user;
   const id = idParam((await ctx.params).id);
-  if (!id || !conversationExists(user.id, id)) return fail("Conversation not found.", 404);
+  if (!id || !await conversationExists(user.id, id)) return fail("Conversation not found.", 404);
   const data = await body(req, Reply);
   if (data instanceof Response) return data;
-  return json({ message: addMessage(id, "assistant", data.content, "browser", data.model) });
+  return json({ message: await addMessage(id, "assistant", data.content, "browser", data.model) });
 }
 
 export async function DELETE(_req: Request, ctx: RouteContext<"/api/jarvis/conversations/[id]">) {
   const user = await requireUser();
   if (user instanceof Response) return user;
   const id = idParam((await ctx.params).id);
-  if (!id || !deleteConversation(user.id, id)) return fail("Conversation not found.", 404);
+  if (!id || !await deleteConversation(user.id, id)) return fail("Conversation not found.", 404);
   return json({ ok: true });
 }

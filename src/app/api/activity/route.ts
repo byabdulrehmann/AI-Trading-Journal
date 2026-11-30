@@ -6,11 +6,11 @@ import { clearActivity, listActivity } from "@/lib/server/repo/activity";
 export async function GET() {
   const user = await requireUser();
   if (user instanceof Response) return user;
-  return json({ events: listActivity(user.id), types: ACTIVITY_TYPES });
+  return json({ events: await listActivity(user.id), types: ACTIVITY_TYPES });
 }
 
 export async function DELETE() {
   const user = await requireUser();
   if (user instanceof Response) return user;
-  return json({ removed: clearActivity(user.id) });
+  return json({ removed: await clearActivity(user.id) });
 }

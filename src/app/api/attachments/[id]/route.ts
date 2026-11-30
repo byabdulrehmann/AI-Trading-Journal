@@ -6,7 +6,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/attachments/[id
   const user = await requireUser();
   if (user instanceof Response) return user;
   const id = idParam((await ctx.params).id);
-  const file = id ? readAttachment(user.id, id) : null;
+  const file = id ? await readAttachment(user.id, id) : null;
   if (!file) return fail("Attachment not found.", 404);
   return new Response(new Uint8Array(file.bytes), {
     headers: {
@@ -22,5 +22,5 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/attachments/
   const user = await requireUser();
   if (user instanceof Response) return user;
   const id = idParam((await ctx.params).id);
-  return id && deleteAttachment(user.id, id) ? json({ ok: true }) : fail("Attachment not found.", 404);
+  return id && await deleteAttachment(user.id, id) ? json({ ok: true }) : fail("Attachment not found.", 404);
 }

@@ -8,12 +8,11 @@ export async function GET(req: Request) {
   const user = await requireUser();
   if (user instanceof Response) return user;
   const params = new URL(req.url).searchParams;
-  const includeSample = params.get("includeSample") === "1";
   const date = params.get("date");
-  if (date === null) return json({ days: listDays(user.id, includeSample) });
+  if (date === null) return json({ days: await listDays(user.id) });
   const parsed = DailyInput.shape.date.safeParse(date);
   if (!parsed.success) return fail("Invalid date.", 400);
-  return json({ entry: getDay(user.id, parsed.data, includeSample) });
+  return json({ entry: await getDay(user.id, parsed.data) });
 }
 
 export async function PUT(req: Request) {
@@ -21,5 +20,5 @@ export async function PUT(req: Request) {
   if (user instanceof Response) return user;
   const data = await body(req, DailyInput);
   if (data instanceof Response) return data;
-  return json({ entry: saveDay(user.id, data) });
+  return json({ entry: await saveDay(user.id, data) });
 }

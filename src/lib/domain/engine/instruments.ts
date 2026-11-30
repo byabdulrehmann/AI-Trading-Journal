@@ -20,6 +20,25 @@ export function parsePair(symbol: string): { base: string; quote: string } | nul
   return (CURRENCIES.has(base) || METALS.has(base)) && CURRENCIES.has(quote) ? { base, quote } : null;
 }
 
+const ALIASES: Record<string, string> = { GOLD: "XAUUSD", SILVER: "XAGUSD" };
+
+/** The plain market name a data provider knows a broker's symbol by ("EURUSD.m" → "EURUSD", "GOLD" → "XAUUSD"), or null. */
+export function marketSymbol(symbol: string): string | null {
+  const s = normalizeSymbol(symbol);
+  const pair = parsePair(ALIASES[s] ?? s);
+  return pair ? `${pair.base}${pair.quote}` : null;
+}
+
+/**
+ * One standard lot, for a backtest when no broker spec is known for the symbol: 100,000 units of a currency,
+ * 100 ounces of gold, 5,000 of silver. Null for anything else.
+ */
+export function standardContractSize(symbol: string): number | null {
+  const pair = parsePair(marketSymbol(symbol) ?? symbol);
+  if (!pair) return null;
+  return pair.base === "XAU" ? 100 : pair.base === "XAG" ? 5000 : METALS.has(pair.base) ? null : 100_000;
+}
+
 export function classifySymbol(symbol: string): AssetClass {
   const pair = parsePair(symbol);
   if (!pair) return "other";

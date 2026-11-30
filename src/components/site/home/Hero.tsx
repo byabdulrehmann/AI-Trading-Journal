@@ -10,6 +10,7 @@ import { Arrow, Magnetic, SAMPLE_NOTE, SCREENS } from "../parts";
 import { useReducedMotion, useScroller } from "../scroll";
 import { useSound } from "../sound";
 import { ENTERED_EVENT, hasEntered, useEntered } from "../EnterGate";
+import { BRAND } from "@/lib/brand";
 
 const LINES = ["Meet your", "trading intelligence."];
 
@@ -106,7 +107,7 @@ export function Hero() {
         </div>
 
         <div className="hero-copy s-wrap relative z-10 flex flex-col items-center pt-[clamp(124px,18vh,184px)] text-center">
-          <p className="hero-eyebrow s-eyebrow">Jarvis</p>
+          <p className="hero-eyebrow s-eyebrow">{BRAND}</p>
           <h1 id="hero-title" className="s-display s-h1 mt-4 max-w-[13ch]">
             {LINES.map((l) => (
               <span key={l} className="-mb-[0.12em] block overflow-hidden pb-[0.12em]">
@@ -117,7 +118,7 @@ export function Hero() {
           <p className="hero-after s-lede mx-auto mt-7 max-w-[34ch]">Your trading activity, performance and insights, brought together in one intelligent platform.</p>
           <div className="hero-after mt-9 flex flex-wrap items-center justify-center gap-x-8 gap-y-4">
             <Magnetic>
-              <button type="button" className="s-btn s-btn-primary" onClick={() => scrollTo("problem")}>Explore Jarvis</button>
+              <button type="button" className="s-btn s-btn-primary" onClick={() => scrollTo("problem")}>Explore {BRAND}</button>
             </Magnetic>
             <Link href="/platform" className="s-more">Discover the platform <Arrow /></Link>
           </div>

@@ -9,13 +9,14 @@ import { useSound } from "./sound";
 import { useReducedMotion, useScroller } from "./scroll";
 import { ThemeToggle } from "./theme";
 import { pagePath } from "@/lib/site-paths";
+import { BRAND } from "@/lib/brand";
 
-export const CTA_LABEL = "Experience Jarvis";
+export const CTA_LABEL = `Experience ${BRAND}`;
 export const CTA_HREF = "/contact/early-access";
 
 const PLATFORM = [
-  { href: "/platform", label: "Overview", note: "How Jarvis fits a trader's day" },
-  { href: "/platform/mt5", label: "MT5, read-only", note: "What the investor password can and can't do" },
+  { href: "/platform", label: "Overview", note: `How ${BRAND} fits a trader's day` },
+  { href: "/platform/mt5", label: "MT5, read-only", note: "What the connector can and can't do" },
   { href: "/platform/private", label: "Private and local", note: "Where your trading data lives" },
   { href: "/platform/technology", label: "Technology", note: "What it is built with" },
 ];
@@ -39,9 +40,9 @@ export function Mark({ size = 28 }: { size?: number }) {
 
 export function Wordmark() {
   return (
-    <Link href="/home" className="flex items-center gap-2.5 text-[var(--s-ink)] no-underline" aria-label="Jarvis home">
+    <Link href="/home" className="flex items-center gap-2.5 text-[var(--s-ink)] no-underline" aria-label={`${BRAND} home`}>
       <Mark />
-      <span className="font-[family-name:var(--s-font-display)] text-[17px] font-semibold tracking-[-0.02em]">Jarvis</span>
+      <span className="font-[family-name:var(--s-font-display)] text-[17px] font-semibold tracking-[-0.02em]">{BRAND}</span>
     </Link>
   );
 }

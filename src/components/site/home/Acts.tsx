@@ -9,6 +9,7 @@ import { Arrow, SAMPLE_NOTE, SCREENS, Status, type ScreenKey } from "../parts";
 import { useReducedMotion } from "../scroll";
 import { useSound } from "../sound";
 import { CHARTS } from "./Charts";
+import { BRAND } from "@/lib/brand";
 
 /* ---------- The instrument ribbon: symbols drifting past in two directions ---------- */
 
@@ -132,7 +133,7 @@ export function Introducing() {
   return (
     <section id="introducing" data-sc-act="introducing" data-tone="dark" data-curtain ref={root} className="s-section overflow-clip" aria-labelledby="intro-title">
       <div className="s-wrap text-center">
-        <p className="s-eyebrow">Introducing Jarvis</p>
+        <p className="s-eyebrow">Introducing {BRAND}</p>
         <h2 id="intro-title" className="s-display s-h2 mx-auto mt-4 max-w-[14ch]" data-reveal="words">Everything comes together.</h2>
         <p className="s-lede mx-auto mt-7">One private record of your trading: every account, every trade, every note, and the figures worked out from them.</p>
       </div>
@@ -168,7 +169,7 @@ export function Introducing() {
 
 /* ---------- Act 05: MT5 monitoring (a read-only connection, wiped into view) ---------- */
 
-const READS = ["Closed trades and their deals", "Open positions", "Balance and equity", "Floating P&L on open trades", "Sync status, with the last good sync time"];
+const READS = ["Closed trades and their deals", "Open positions", "Balance and equity", "Floating P&L on open trades", "When it last reported, so old figures are marked"];
 const NEVER = ["Place a trade", "Change a stop or a target", "Close a position", "Move money"];
 
 export function Mt5() {
@@ -189,10 +190,10 @@ export function Mt5() {
         <div>
           <p className="s-eyebrow">MT5 monitoring, read-only</p>
           <h2 id="mt5-title" className="s-display s-h2 mt-4" data-reveal="words">Your trading activity. One clear view.</h2>
-          <p className="s-lede mt-7">Connect with your account&apos;s investor password. It can read your history and positions. It cannot trade, and Jarvis never asks for your trading password.</p>
+          <p className="s-lede mt-7">Add a small connector to your own MetaTrader 5. It reads your history and positions and sends them to {BRAND} every minute. It has no code that can trade, and no MT5 password is ever asked for.</p>
           <div className="mt-10 grid gap-8 sm:grid-cols-2">
             <div>
-              <h3 className="s-label mb-3">Jarvis reads</h3>
+              <h3 className="s-label mb-3">{BRAND} reads</h3>
               <ul className="flex flex-col gap-2.5">
                 {READS.map((r) => (
                   <li key={r} className="flex items-start gap-3 text-[15px] text-[var(--s-ink)]">
@@ -203,7 +204,7 @@ export function Mt5() {
               </ul>
             </div>
             <div>
-              <h3 className="s-label mb-3">The investor password can never</h3>
+              <h3 className="s-label mb-3">The connector can never</h3>
               <ul className="flex flex-col gap-2.5">
                 {NEVER.map((r) => (
                   <li key={r} className="flex items-start gap-3 text-[15px] text-[var(--s-ink-soft)]">
@@ -216,10 +217,10 @@ export function Mt5() {
           </div>
         </div>
         <figure className="m-0">
-          <div className="mt5-diagram s-card p-6 sm:p-10" role="img" aria-label="Diagram: your broker's MT5 server sends trades, positions and balances one way to Jarvis on your computer, through the read-only investor password.">
+          <div className="mt5-diagram s-card p-6 sm:p-10" role="img" aria-label={`Diagram: the connector in your MetaTrader 5 sends trades, positions and balances one way to ${BRAND}, every minute, with a token you can revoke.`}>
             <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6">
               <div className="s-neu-in rounded-[var(--s-radius)] p-4">
-                <p className="s-label">Your broker</p>
+                <p className="s-label">Your terminal</p>
                 <p className="mt-1 text-[16px] font-semibold">MetaTrader 5</p>
                 <p className="s-data mt-3 text-[12px] text-[var(--s-muted)]">history, positions, balance</p>
               </div>
@@ -235,13 +236,13 @@ export function Mt5() {
                 </span>
               </div>
               <div className="s-neu rounded-[var(--s-radius)] p-4 ring-1 ring-[var(--s-accent-strong)]/50">
-                <p className="s-label">Your computer</p>
-                <p className="mt-1 text-[16px] font-semibold">Jarvis</p>
-                <p className="s-data mt-3 text-[12px] text-[var(--s-muted)]">synced on the interval you set</p>
+                <p className="s-label">Your journal</p>
+                <p className="mt-1 text-[16px] font-semibold">{BRAND}</p>
+                <p className="s-data mt-3 text-[12px] text-[var(--s-muted)]">updated every minute</p>
               </div>
             </div>
             <div className="mt-8 grid grid-cols-3 gap-3 border-t border-[var(--s-line)] pt-6 text-[13px]">
-              {[["Sync", "Connected"], ["Data", "Fresh or marked stale"], ["Password", "Encrypted, on this computer"]].map(([k, v]) => (
+              {[["Sync", "Every minute"], ["Data", "Fresh or marked stale"], ["Password", "Never asked for"]].map(([k, v]) => (
                 <div key={k}>
                   <p className="s-label text-[12px]">{k}</p>
                   <p className="mt-1 text-[var(--s-ink)]">{v}</p>
@@ -249,7 +250,7 @@ export function Mt5() {
               ))}
             </div>
           </div>
-          <figcaption className="s-caption">An illustration of the connection. Jarvis keeps the investor password encrypted on your computer and never shows it again.</figcaption>
+          <figcaption className="s-caption">An illustration of the connection. The connector uses a token you make in {BRAND} and can revoke at any time; no MT5 password is involved.</figcaption>
         </figure>
       </div>
     </section>
@@ -318,7 +319,7 @@ export function Analytics() {
             ))}
           </ol>
         </div>
-        <p className="s-wrap s-caption mt-6">Illustrations of the reports, with no figures on them. In Jarvis each one is drawn from your own closed trades.</p>
+        <p className="s-wrap s-caption mt-6">Illustrations of the reports, with no figures on them. In {BRAND} each one is drawn from your own closed trades.</p>
       </div>
     </section>
   );
@@ -357,7 +358,7 @@ export function Psychology() {
             <span key={i} className="psy-word">{w} </span>
           ))}
         </h2>
-        <p className="s-lede mt-7">Jarvis doesn&apos;t read your mind. It reads your record: you tag emotions, mistakes and whether you followed your plan, and it checks your results against them with plain rules you can read.</p>
+        <p className="s-lede mt-7">{BRAND} doesn&apos;t read your mind. It reads your record: you tag emotions, mistakes and whether you followed your plan, and it checks your results against them with plain rules you can read.</p>
         <ol className="mt-20 grid gap-7 lg:grid-cols-2 lg:gap-9">
           {RULES.map(([topic, name, rule]) => (
             <li key={name} className="psy-rule">
@@ -386,9 +387,9 @@ const NEXT: { title: string; body: string; kind: "built" | "soon" | "needs-ai"; 
   { title: "Market context", body: "A bias for each instrument you follow, with the factors behind it, and the economic calendar you import.", kind: "built", motif: "bias" },
   { title: "Reviews", body: "A weekly and monthly review built from the figures, with an optional written summary.", kind: "built", motif: "review" },
   // Named in the app's sidebar as coming. What they will contain isn't decided, so the site doesn't describe it.
-  { title: "Mentor Mode", body: "Planned. Not in Jarvis yet.", kind: "soon", motif: "people" },
-  { title: "University", body: "Planned. Not in Jarvis yet.", kind: "soon", motif: "book" },
-  { title: "Resource Center", body: "Planned. Not in Jarvis yet.", kind: "soon", motif: "library" },
+  { title: "Mentor Mode", body: `Planned. Not in ${BRAND} yet.`, kind: "soon", motif: "people" },
+  { title: "University", body: `Planned. Not in ${BRAND} yet.`, kind: "soon", motif: "book" },
+  { title: "Resource Center", body: `Planned. Not in ${BRAND} yet.`, kind: "soon", motif: "library" },
 ];
 
 function Motif({ m }: { m: (typeof NEXT)[number]["motif"] }) {
@@ -423,7 +424,7 @@ export function Next() {
         <div className="lg:sticky lg:top-[20vh] lg:self-start">
           <p className="s-eyebrow">Advanced intelligence</p>
           <h2 id="next-title" className="s-display s-h2 mt-4" data-reveal="words">More than a journal.</h2>
-          <p className="s-lede mt-7">Practice, replay, review and ask. Each one is marked: in Jarvis today, or still in development.</p>
+          <p className="s-lede mt-7">Practice, replay, review and ask. Each one is marked: in {BRAND} today, or still in development.</p>
           <Link href="/features" className="s-more mt-8">See every feature <Arrow /></Link>
         </div>
         <ul className="next-deck grid gap-4 sm:grid-cols-2">

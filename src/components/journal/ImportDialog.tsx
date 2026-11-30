@@ -188,6 +188,14 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
     void inspect(f, {});
   };
 
+  // A file picked while the accounts were still loading is read as soon as there's an account to read it for.
+  useEffect(() => {
+    if (!acct || !file || preview || result || busy || error) return;
+    const t = setTimeout(() => void inspect(file, choices, acct));
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the account first becomes known
+  }, [acct]);
+
   const change = (next: ImportChoices) => {
     if (file) void inspect(file, next);
   };

@@ -23,5 +23,5 @@ export async function POST(req: Request) {
   if (r.missing.length) return fail(`The file needs these columns: ${r.missing.join(", ")}. Check that its first row names the columns.`, 422);
   if (!data.commit) return json({ count: r.events.length, preview: r.events.slice(0, 5), errors: r.errors.slice(0, 50), errorCount: r.errors.length });
   if (!r.events.length) return fail("No events could be read from the file.", 422);
-  return json({ ...importEvents(user.id, r.events), errorCount: r.errors.length });
+  return json({ ...await importEvents(user.id, r.events), errorCount: r.errors.length });
 }

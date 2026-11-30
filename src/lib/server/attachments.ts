@@ -1,9 +1,8 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import type { Attachment } from "@/lib/domain/types";
-import { dataPath, db, now } from "./db";
+import { insert, now, one, run } from "./db";
+import { getFile, putFile, removeFiles } from "./storage";
 import { audit } from "./repo/audit";
 import { getTrade, listAttachments } from "./repo/journal";
 
@@ -44,61 +43,48 @@ function withExtension(name: string, ext: string): string {
   return `${stem}.${ext}`;
 }
 
-export function saveAttachment(userId: number, tradeId: number, input: { kind: Attachment["kind"]; filename: string; bytes: Buffer }): Attachment {
-  if (!getTrade(userId, tradeId)) throw new AttachmentError("Trade not found.", 404);
+export async function saveAttachment(userId: number, tradeId: number, input: { kind: Attachment["kind"]; filename: string; bytes: Buffer }): Promise<Attachment> {
+  if (!await getTrade(userId, tradeId)) throw new AttachmentError("Trade not found.", 404);
   if (input.bytes.length === 0) throw new AttachmentError("That file is empty.", 422);
   if (input.bytes.length > MAX_ATTACHMENT_BYTES) throw new AttachmentError("Files can be up to 10 MB.", 413);
   const type = sniffType(input.bytes);
   if (!type) throw new AttachmentError("Only PNG, JPEG, WEBP and PDF files can be attached.", 415);
-  const conn = db();
-  const { n } = conn.prepare("SELECT COUNT(*) AS n FROM attachments WHERE trade_id = ?").get(tradeId) as { n: number };
+  const { n } = (await one("SELECT COUNT(*) AS n FROM attachments WHERE trade_id = ?", tradeId)) as { n: number };
   if (n >= MAX_ATTACHMENTS_PER_TRADE) throw new AttachmentError(`A trade can have up to ${MAX_ATTACHMENTS_PER_TRADE} attachments.`, 422);
 
   const storedName = `${randomUUID()}.${type.ext}`;
-  const file = path.join(/*turbopackIgnore: true*/ dataPath("attachments"), storedName);
-  writeFileSync(file, input.bytes, { flag: "wx" });
+  await putFile("attachments", storedName, input.bytes);
   try {
-    const res = conn
-      .prepare("INSERT INTO attachments (trade_id, user_id, kind, filename, mime, size, stored_name, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(tradeId, userId, input.kind, withExtension(safeFilename(input.filename), type.ext), type.mime, input.bytes.length, storedName, createHash("sha256").update(input.bytes).digest("hex"), now());
-    const id = Number(res.lastInsertRowid);
-    audit(userId, "attachment.added", "attachment", id, { tradeId, mime: type.mime, size: input.bytes.length });
-    return listAttachments(tradeId).find((a) => a.id === id)!;
+    const id = await insert("INSERT INTO attachments (trade_id, user_id, kind, filename, mime, size, stored_name, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", tradeId, userId, input.kind, withExtension(safeFilename(input.filename), type.ext), type.mime, input.bytes.length, storedName, createHash("sha256").update(input.bytes).digest("hex"), now());
+    await audit(userId, "attachment.added", "attachment", id, { tradeId, mime: type.mime, size: input.bytes.length });
+    return (await listAttachments(tradeId)).find((a) => a.id === id)!;
   } catch (err) {
-    unlinkSync(file);
+    await removeFiles("attachments", [storedName]);
     throw err;
   }
 }
 
 type Row = { id: number; trade_id: number; filename: string; mime: string; stored_name: string };
 
-function ownedRow(userId: number, id: number): Row | null {
-  const row = db()
-    .prepare("SELECT a.id, a.trade_id, a.filename, a.mime, a.stored_name FROM attachments a JOIN trades t ON t.id = a.trade_id WHERE a.id = ? AND t.user_id = ? AND t.deleted_at IS NULL")
-    .get(id, userId) as Row | undefined;
+async function ownedRow(userId: number, id: number): Promise<Row | null> {
+  const row = (await one("SELECT a.id, a.trade_id, a.filename, a.mime, a.stored_name FROM attachments a JOIN trades t ON t.id = a.trade_id WHERE a.id = ? AND t.user_id = ? AND t.deleted_at IS NULL", id, userId)) as Row | undefined;
   return row ?? null;
 }
 
-export function readAttachment(userId: number, id: number): { filename: string; mime: string; bytes: Buffer } | null {
-  const row = ownedRow(userId, id);
+export async function readAttachment(userId: number, id: number): Promise<{ filename: string; mime: string; bytes: Buffer } | null> {
+  const row = await ownedRow(userId, id);
   if (!row) return null;
-  try {
-    return { filename: row.filename, mime: row.mime, bytes: readFileSync(path.join(/*turbopackIgnore: true*/ dataPath("attachments"), row.stored_name)) };
-  } catch {
-    return null; // The row outlived its file: same answer as a missing attachment.
-  }
+  const bytes = await getFile("attachments", row.stored_name);
+  // The row outlived its file: same answer as a missing attachment.
+  return bytes ? { filename: row.filename, mime: row.mime, bytes } : null;
 }
 
-export function deleteAttachment(userId: number, id: number): boolean {
-  const row = ownedRow(userId, id);
+export async function deleteAttachment(userId: number, id: number): Promise<boolean> {
+  const row = await ownedRow(userId, id);
   if (!row) return false;
-  db().prepare("DELETE FROM attachments WHERE id = ?").run(id);
-  try {
-    unlinkSync(path.join(/*turbopackIgnore: true*/ dataPath("attachments"), row.stored_name));
-  } catch {
-    // Already gone: the row is what the app reads.
-  }
-  audit(userId, "attachment.removed", "attachment", id, { tradeId: row.trade_id });
+  await run("DELETE FROM attachments WHERE id = ?", id);
+  await removeFiles("attachments", [row.stored_name]);
+  await audit(userId, "attachment.removed", "attachment", id, { tradeId: row.trade_id });
   return true;
 }
 

@@ -22,7 +22,7 @@ export async function GET(req: Request) {
   if (!q.success) return fail("Invalid paging or sort options.", 400);
   const filters = filtersFrom(params);
   if (filters instanceof Response) return filters;
-  const { trades, total } = listTradesPage(user.id, filters, q.data.sort as TradeSort, q.data.dir, q.data.page, q.data.pageSize);
+  const { trades, total } = await listTradesPage(user.id, filters, q.data.sort as TradeSort, q.data.dir, q.data.page, q.data.pageSize);
   return json({ trades, total, page: q.data.page, pageSize: q.data.pageSize });
 }
 
@@ -31,10 +31,10 @@ export async function POST(req: Request) {
   if (user instanceof Response) return user;
   const data = await body(req, TradeInput);
   if (data instanceof Response) return data;
-  const account = getAccount(user.id, data.accountId);
+  const account = await getAccount(user.id, data.accountId);
   if (!account) return fail("That account doesn't exist.", 422);
   if (account.source === "backtest") return fail("Backtest trades come from their session, and stay in it.", 422);
-  const trade = createTrade(user.id, data);
-  recordActivity(user.id, "trade.created", { tradeId: trade.id, symbol: trade.symbol });
+  const trade = await createTrade(user.id, data);
+  await recordActivity(user.id, "trade.created", { tradeId: trade.id, symbol: trade.symbol });
   return json({ trade }, 201);
 }

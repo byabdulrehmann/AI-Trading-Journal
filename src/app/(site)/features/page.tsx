@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { CtaBand, PageHead } from "@/components/site/PageBlocks";
 import { Shot, Status, type ScreenKey } from "@/components/site/parts";
+import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = {
   title: "Features",
-  description: "Everything in Jarvis today, and what is still in development: MT5 sync, imports, the trading journal, analytics, patterns, playbooks, prop challenges, backtesting, trade replay and the AI Coach.",
+  description: `Everything in ${BRAND} today, and what is still in development: MT5 sync, imports, the trading journal, analytics, patterns, playbooks, prop challenges, backtesting, trade replay and the AI Coach.`,
   alternates: { canonical: "/features" },
 };
 
@@ -17,7 +18,7 @@ const GROUPS: { title: string; lede: string; shot?: ScreenKey; items: [string, s
     title: "Getting trades in",
     lede: "Three ways in, one record out.",
     items: [
-      ["MT5 account sync", "Read-only, with the investor password. History, open positions, balance, equity and floating P&L.", "built"],
+      ["MT5 account sync", "Read-only, through a connector in your own MT5. History, open positions, balance, equity and floating P&L, every minute.", "built"],
       ["CSV and Excel import", "Broker files with format detection, a preview first, and duplicate checks.", "built"],
       ["Manual entry", "Entry, stop, target, exit and costs, with a live price ladder as you type.", "built"],
       ["Several accounts", "Live, funded and practice accounts side by side, one currency at a time.", "built"],
@@ -41,7 +42,7 @@ const GROUPS: { title: string; lede: string; shot?: ScreenKey; items: [string, s
     shot: "dashboard",
     items: [
       ["Dashboard", "Net P&L, win rates, profit factor, average win and loss, daily and cumulative P&L, open positions and the month.", "built"],
-      ["Jarvis Performance Score", "Six axes with published formulas, shown only once there are enough trades.", "built"],
+      [`${BRAND} Performance Score`, "Six axes with published formulas, shown only once there are enough trades.", "built"],
       ["Reports", "By period, instrument, strategy, session, weekday, hour, risk, R-multiple and drawdown.", "built"],
       ["Patterns", "Plain rules over your record, such as fast re-entry after a loss or losers held longer than winners.", "built"],
       ["Reviews", "Weekly and monthly reviews built from the figures.", "built"],
@@ -71,7 +72,7 @@ const GROUPS: { title: string; lede: string; shot?: ScreenKey; items: [string, s
     ],
   },
   {
-    title: "Coming to Jarvis",
+    title: `Coming to ${BRAND}`,
     lede: "Named in the app, not built yet.",
     items: [
       ["Mentor Mode", "Planned.", "soon"],
@@ -84,7 +85,7 @@ const GROUPS: { title: string; lede: string; shot?: ScreenKey; items: [string, s
 export default function FeaturesPage() {
   return (
     <>
-      <PageHead title="Everything in Jarvis, marked plainly." lede="Each feature says whether it is in Jarvis today or still in development. Nothing here is a promise about results." />
+      <PageHead title={`Everything in ${BRAND}, marked plainly.`} lede={`Each feature says whether it is in ${BRAND} today or still in development. Nothing here is a promise about results.`} />
       {GROUPS.map((g, gi) => (
         <section key={g.title} id={slug(g.title)} className={`s-section ${gi === 0 ? "pt-0" : "border-t border-[var(--s-line)]"}`} aria-labelledby={`g${gi}`}>
           <div className="s-wrap grid gap-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">

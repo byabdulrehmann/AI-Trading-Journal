@@ -126,8 +126,8 @@ function ModelPicker({ onSwitched }: { onSwitched: () => void }) {
     <div>
       <section aria-label="Active model" className="border-t border-line py-4">
         <p className="text-[13px] text-muted">Active now</p>
-        <p className="mt-1 text-[16px] font-medium">{data.active.label}, <span className="num">{data.active.model}</span></p>
-        {data.active.fallbackReason && <div className="mt-2"><Notice>Demo mode is standing in: {data.active.fallbackReason}</Notice></div>}
+        <p className="mt-1 text-[16px] font-medium">{data.active.label}, <span className="num break-all">{data.active.model}</span></p>
+        {data.active.fallbackReason && <div className="mt-2"><Notice>Using the in-browser model instead: {data.active.fallbackReason}</Notice></div>}
         <p className="mt-2 text-[13px] text-muted">You can also type <code className="num">/models</code> or &quot;switch to sonnet&quot; in the chat.</p>
       </section>
       {data.providers.map((p) => (
@@ -136,9 +136,7 @@ function ModelPicker({ onSwitched }: { onSwitched: () => void }) {
             <h2 className="text-[15px] font-medium text-ink">{p.label}</h2>
             <p className="mt-0.5 text-[13px] text-muted">{p.external
                 ? "Sends the shared context to this provider over the internet."
-                : p.id === "browser"
-                  ? "Runs in your browser with your graphics chip (WebGPU, recent Chrome or Edge on a computer). The model downloads once, then nothing you write leaves this device."
-                  : "Runs on this computer. No network calls."}</p>
+                : "Runs in your browser with your graphics chip (WebGPU, recent Chrome or Edge on a computer). The model downloads once, then nothing you write leaves this device."}</p>
             <p className="mt-1 text-[13px] text-ink-soft">{p.configured ? "Configured" : "Not configured"}</p>
           </div>
           <div className="min-w-0">

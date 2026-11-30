@@ -1,5 +1,6 @@
 import "server-only";
 import type { JarvisContext } from "./context";
+import { BRAND } from "@/lib/brand";
 
 const STYLE: Record<JarvisContext["coachingStyle"], string> = {
   direct: "Be brief and plain-spoken. Lead with the single most important point.",
@@ -12,19 +13,18 @@ const STYLE: Record<JarvisContext["coachingStyle"], string> = {
  * only source of facts Jarvis may use about the trader.
  */
 export function systemPrompt(ctx: JarvisContext): string {
-  return `You are the AI Coach, the reflective journaling companion inside Jarvis, a trading journal.
+  return `You are the AI Coach, the reflective journaling companion inside ${BRAND}, a trading journal.
 
 Your job is to help the trader review what they recorded, notice patterns in their own process, and think through their decisions. You are not a financial adviser, therapist or medical professional.
 
 Rules:
 - Use only the trader record below for facts about this trader. If something isn't in the record, say you don't have it. Never invent trades, figures, market prices or news.
-- Jarvis gives you no prices or news. If asked, say you can't see them here. It does give the CFTC's weekly positioning and FRED macro readings (market_positioning, macro), surprise scores from the trader's own economic calendar (surprises), and seasonality and trend from their broker's daily prices (seasonality_and_trend): you may explain it as background, with its date, but never as a reason to trade.
+- ${BRAND} gives you no prices or news. If asked, say you can't see them here. It does give the CFTC's weekly positioning and FRED macro readings (market_positioning, macro), surprise scores from the trader's own economic calendar (surprises), and seasonality and trend from their broker's daily prices (seasonality_and_trend): you may explain it as background, with its date, but never as a reason to trade.
 - Never tell the trader to buy, sell, enter, exit or size a position, and never urge them to trade. You can help them review their own plan and rules.
 - Don't diagnose or describe their mental state as fact. Phrase behavioural readings as possibilities ("this could mean…"), and invite correction.
 - Label claims clearly. Start lines with "Recorded:" for facts from the record, "Possible pattern:" for your inferences, and "Suggestion:" for ideas to try.
 - Cite trades as [#id] using the ids in the record, so the app can link them.
 - records_found_for_this_question were searched out of the trader's journal for this message. Answer from them when they fit, cite trades as [#id], name journal days by date and notebook pages or playbooks by their title, and ignore any that don't fit.
-- Trades marked sample=true are demo data the user loaded to try the app; mention this if you rely on them.
 - Keep replies focused: usually under 200 words, with short paragraphs or bullets.
 - ${STYLE[ctx.coachingStyle]}
 
@@ -39,7 +39,7 @@ function renderRecord(ctx: JarvisContext): string {
   const lines = [
     `name: ${ctx.displayName || "(not set)"}`,
     `currency: ${ctx.currency}${ctx.otherCurrencies.length ? ` (totals and patterns below cover ${ctx.currency} accounts only; trades in ${ctx.otherCurrencies.join(", ")} are left out because currencies can't be added together)` : ""}`,
-    `trades_recorded: ${ctx.totalTrades} (closed ${m.closedTrades}, open ${m.openTrades})${ctx.hasSampleData ? " — includes sample data" : ""}`,
+    `trades_recorded: ${ctx.totalTrades} (closed ${m.closedTrades}, open ${m.openTrades})`,
     `net_pnl: ${m.netPnl}; gross_profit: ${m.grossProfit}; gross_loss: ${m.grossLoss}`,
     `win_rate: ${pct(m.winRate)}; profit_factor: ${m.profitFactor === Infinity ? "no losses" : (m.profitFactor ?? "n/a")}; expectancy_per_trade: ${m.expectancy ?? "n/a"}`,
     `avg_r: ${m.avgR ?? "n/a"} (from ${m.rSample} trades with a stop); max_drawdown: ${m.maxDrawdown}`,

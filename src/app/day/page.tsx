@@ -19,7 +19,7 @@ import { LinkedNotes } from "@/components/notebook/LinkedNotes";
 import { Rating } from "@/components/journal/TradeForm";
 import { Suspended } from "@/components/Suspended";
 import { TradeFilters } from "@/components/TradeFilters";
-import { Badge, Button, Card, CardHeader, EmptyState, Field, Metric, PageHeader, Spinner, cx, inputClass } from "@/components/ui";
+import { Button, Card, CardHeader, EmptyState, Field, Metric, PageHeader, Spinner, cx, inputClass } from "@/components/ui";
 
 export default function DayPage() {
   return (
@@ -38,7 +38,7 @@ const shift = (key: string, by: number) => {
 };
 
 /** Saves when focus leaves a box or the rating changes. Only what changed since the last save goes out. */
-function DayNotes({ date, entry, includeSample, onSaved }: { date: string; entry: DailyEntry | null; includeSample: boolean; onSaved: () => void }) {
+function DayNotes({ date, entry, onSaved }: { date: string; entry: DailyEntry | null; onSaved: () => void }) {
   const { settings, toast } = useApp();
   const [plan, setPlan] = useState(entry?.plan ?? "");
   const [recap, setRecap] = useState(entry?.recap ?? "");
@@ -66,10 +66,9 @@ function DayNotes({ date, entry, includeSample, onSaved }: { date: string; entry
     <Card>
       <CardHeader
         title="Your notes"
-        subtitle="Stored for this day, on this computer."
+        subtitle="Saved with this day in your journal."
         action={
           <span className="flex items-center gap-2">
-            {entry?.isSample && <Badge tone="info">Sample</Badge>}
             <span role="status" data-testid="day-status" className="text-[13px] text-muted">{status}</span>
           </span>
         }
@@ -91,7 +90,6 @@ function DayNotes({ date, entry, includeSample, onSaved }: { date: string; entry
       <div className="mt-3 max-w-xs">
         <Rating label="Rate this day" value={rating} onChange={(v) => { setRating(v); void save({ plan, recap, rating: v }); }} />
       </div>
-      {includeSample && entry?.isSample && <p className="mt-2 text-[12.5px] text-muted">Made-up sample notes. Editing them makes this day yours, and it stays when sample data is removed.</p>}
     </Card>
   );
 }
@@ -105,14 +103,12 @@ function DayView() {
   const today = useMemo(() => todayIn(tz), [tz]);
   const asked = search.get("date") ?? "";
   const date = DATE.test(asked) && !Number.isNaN(fromKey(asked).getTime()) ? asked : today;
-  const includeSample = search.get("includeSample") === "1";
   const { start, end } = dayWindow(date);
 
   const day = useFetch<Analytics>(`/api/analytics?${filters.apiQuery({ dates: false, extra: { closedFrom: start, closedTo: end } })}`);
   const all = useFetch<Analytics>(`/api/analytics?${filters.apiQuery({ dates: false })}`);
-  const sampleQuery = includeSample ? "&includeSample=1" : "";
-  const entry = useFetch<{ entry: DailyEntry | null }>(`/api/daily?date=${date}${sampleQuery}`);
-  const notes = useFetch<{ days: DailyEntry[] }>(`/api/daily?${sampleQuery.slice(1)}`);
+  const entry = useFetch<{ entry: DailyEntry | null }>(`/api/daily?date=${date}`);
+  const notes = useFetch<{ days: DailyEntry[] }>("/api/daily");
 
   const goTo = (d: string) => {
     const next = new URLSearchParams(window.location.search);
@@ -144,7 +140,7 @@ function DayView() {
         <input type="date" aria-label="Date" className={cx(inputClass, "num h-8 w-40! text-[13px] max-sm:h-11")} value={date} onChange={(e) => e.target.value && goTo(e.target.value)} />
         <Button size="sm" className="max-sm:h-11" onClick={() => goTo(shift(date, 1))}>Next day</Button>
         {date !== today && <Button size="sm" variant="ghost" className="max-sm:h-11" onClick={() => goTo(today)}>Today</Button>}
-        <Link href={`/replay?day=${date}${includeSample ? "&includeSample=1" : ""}`} className="inline-flex h-8 items-center border border-line-strong px-3 text-[13px] font-medium hover:bg-raised max-sm:h-11">Replay this day</Link>
+        <Link href={`/replay?day=${date}`} className="inline-flex h-8 items-center border border-line-strong px-3 text-[13px] font-medium hover:bg-raised max-sm:h-11">Replay this day</Link>
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
@@ -184,12 +180,12 @@ function DayView() {
           {entry.error ? (
             <EmptyState title="Couldn't load your notes" body={entry.error} action={<Button onClick={entry.reload}>Try again</Button>} />
           ) : entry.data ? (
-            <DayNotes key={`${date}:${includeSample}`} date={date} entry={entry.data.entry} includeSample={includeSample} onSaved={notes.reload} />
+            <DayNotes key={`notes:${date}`} date={date} entry={entry.data.entry} onSaved={notes.reload} />
           ) : (
             <Spinner label="Loading your notes" />
           )}
 
-          <LinkedNotes day={date} title={`Notes for ${date}`} sample={includeSample} />
+          <LinkedNotes day={date} title={`Notes for ${date}`} />
           {data && <DayTrades key={date} day={date} row={data.periods.day[0]} currency={display} query={filters.apiQuery} />}
         </div>
 

@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   if (user instanceof Response) return user;
   const data = await body(req, Body);
   if (data instanceof Response) return data;
-  const changed = setTradesDeleted(user.id, data.ids, data.deleted);
-  recordActivity(user.id, "trade.deleted", { tradeIds: data.ids, restored: !data.deleted });
+  const changed = await setTradesDeleted(user.id, data.ids, data.deleted);
+  await recordActivity(user.id, "trade.deleted", { tradeIds: data.ids, restored: !data.deleted });
   return json({ changed });
 }

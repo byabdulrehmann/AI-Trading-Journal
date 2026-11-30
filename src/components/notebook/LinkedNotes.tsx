@@ -9,12 +9,11 @@ import type { Note, NoteSummary } from "@/lib/domain/notes";
 import { Button } from "@/components/ui";
 
 /** The notes linked to a trade or a day, and a way to start one already linked. */
-export function LinkedNotes({ tradeId, day, title, sample, onLeave }: { tradeId?: number; day?: string; title: string; sample?: boolean; onLeave?: () => void }) {
+export function LinkedNotes({ tradeId, day, title, onLeave }: { tradeId?: number; day?: string; title: string; onLeave?: () => void }) {
   const router = useRouter();
   const { toast } = useApp();
   const query = tradeId ? `tradeId=${tradeId}` : `day=${day}`;
-  const sampleParam = sample ? "&includeSample=1" : "";
-  const { data } = useFetch<{ notes: NoteSummary[] }>(`/api/notes?${query}${sampleParam}`);
+  const { data } = useFetch<{ notes: NoteSummary[] }>(`/api/notes?${query}`);
   const notes = data?.notes ?? [];
 
   const start = async () => {
@@ -22,7 +21,7 @@ export function LinkedNotes({ tradeId, day, title, sample, onLeave }: { tradeId?
       const links = tradeId ? [{ kind: "trade", tradeId }] : [{ kind: "day", day }];
       const res = await api<{ note: Note }>("/api/notes", { method: "POST", json: { title, links } });
       onLeave?.();
-      router.push(`/notebook?note=${res.note.id}${sampleParam}`);
+      router.push(`/notebook?note=${res.note.id}`);
     } catch (e) {
       toast({ message: e instanceof Error ? e.message : "Couldn't create the note.", tone: "error" });
     }
@@ -38,7 +37,7 @@ export function LinkedNotes({ tradeId, day, title, sample, onLeave }: { tradeId?
         <ul className="mt-1 divide-y divide-line border-y border-line text-[13.5px]">
           {notes.map((n) => (
             <li key={n.id}>
-              <Link href={`/notebook?note=${n.id}${sampleParam}`} onClick={onLeave} className="block py-1.5 hover:bg-raised">
+              <Link href={`/notebook?note=${n.id}`} onClick={onLeave} className="block py-1.5 hover:bg-raised">
                 <span className="font-medium text-ink">{n.title || "Untitled"}</span>
                 <span className="mt-0.5 line-clamp-1 block text-[12.5px] text-muted">{n.preview}</span>
               </Link>

@@ -13,6 +13,7 @@ import type { InstrumentSpec } from "@/lib/server/repo/journal";
 import { decimalsOf } from "@/lib/client/ladder";
 import { Button, Dialog, Field, Notice, Segmented, Spinner, cx, inputClass } from "../ui";
 import { PriceLadder } from "./PriceLadder";
+import { BRAND } from "@/lib/brand";
 
 interface FillRow {
   key: number;
@@ -307,7 +308,7 @@ const area = cx(inputClass, "h-auto py-1.5");
 function TradeFormBody({ trade }: { trade: Trade | null }) {
   const { editTrade, accounts, settings, refresh, toast, openTrade } = useApp();
   const selectable = accounts.filter((a) => a.id === trade?.accountId || (!a.archived && a.source !== "backtest"));
-  const defaultAccount = selectable.find((a) => a.id === settings?.defaultAccountId && !a.isSample) ?? selectable.find((a) => !a.isSample) ?? selectable[0];
+  const defaultAccount = selectable.find((a) => a.id === settings?.defaultAccountId) ?? selectable[0];
   const [form, setForm] = useState<FormState>(() => (trade ? fromTrade(trade) : blank(defaultAccount?.id, settings?.feeDefaults)));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -495,7 +496,7 @@ function TradeFormBody({ trade }: { trade: Trade | null }) {
               {(p) => (
                 <select {...p} className={inputClass} value={form.accountId} disabled={locked} onChange={(e) => setForm((f) => ({ ...f, accountId: e.target.value, multiplier: trade ? f.multiplier : null }))}>
                   {selectable.length === 0 && <option value="">No accounts yet</option>}
-                  {selectable.map((a) => <option key={a.id} value={a.id}>{a.name}{a.isSample ? " (sample)" : ""}</option>)}
+                  {selectable.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
               )}
             </Field>
@@ -561,7 +562,7 @@ function TradeFormBody({ trade }: { trade: Trade | null }) {
           {preview && lotsLike && mult === 1 && !locked && (
             <div className="mt-2">
               <Notice>
-                A quantity of <span className="num">{qty}</span> with a multiplier of 1 on {symbol} means <span className="num">{qty}</span> units, notional <span className="num">{notionalText}</span>. If you mean lots, enter your broker&apos;s contract size as the multiplier. It differs between brokers, so Jarvis won&apos;t assume one.
+                A quantity of <span className="num">{qty}</span> with a multiplier of 1 on {symbol} means <span className="num">{qty}</span> units, notional <span className="num">{notionalText}</span>. If you mean lots, enter your broker&apos;s contract size as the multiplier. It differs between brokers, so {BRAND} won&apos;t assume one.
               </Notice>
             </div>
           )}

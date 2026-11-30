@@ -5,7 +5,7 @@ import { ExpenseInput, createExpense, listExpenses, spendingSummary } from "@/li
 export async function GET() {
   const user = await requireUser();
   if (user instanceof Response) return user;
-  const expenses = listExpenses(user.id);
+  const expenses = await listExpenses(user.id);
   return json({ expenses, summary: spendingSummary(expenses) });
 }
 
@@ -14,6 +14,6 @@ export async function POST(req: Request) {
   if (user instanceof Response) return user;
   const data = await body(req, ExpenseInput);
   if (data instanceof Response) return data;
-  const r = createExpense(user.id, data);
+  const r = await createExpense(user.id, data);
   return r.ok ? json({ expense: r.expense }, 201) : fail(r.reason, 422);
 }

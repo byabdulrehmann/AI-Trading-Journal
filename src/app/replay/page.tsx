@@ -12,7 +12,7 @@ import { CandleChart, type PriceLine } from "@/components/charts/CandleChart";
 import { sourceNote, type TradeBarsResponse } from "@/components/charts/TradePriceChart";
 import { LinkedNotes } from "@/components/notebook/LinkedNotes";
 import { Suspended } from "@/components/Suspended";
-import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, Segmented, Spinner, cx, inputClass } from "@/components/ui";
+import { Button, Card, CardHeader, EmptyState, PageHeader, Segmented, Spinner, cx, inputClass } from "@/components/ui";
 
 export default function ReplayPage() {
   return (
@@ -37,17 +37,15 @@ function Replay() {
   const search = useSearchParams();
   const tradeId = Number(search.get("trade")) || null;
   const day = search.get("day");
-  const sample = search.get("includeSample") === "1";
-  if (tradeId) return <TradeReplay id={tradeId} sample={sample} />;
-  if (day) return <DayReplay day={day} sample={sample} />;
-  return <Chooser sample={sample} />;
+  if (tradeId) return <TradeReplay id={tradeId} />;
+  if (day) return <DayReplay day={day} />;
+  return <Chooser />;
 }
 
-function Chooser({ sample }: { sample: boolean }) {
+function Chooser() {
   const router = useRouter();
   const { openTrade } = useApp();
-  const q = sample ? "&includeSample=1" : "";
-  const { data } = useFetch<{ trades: Trade[] }>(`/api/trades?closedOnly=1&sort=closedAt&pageSize=15${q}`);
+  const { data } = useFetch<{ trades: Trade[] }>(`/api/trades?closedOnly=1&sort=closedAt&pageSize=15`);
   return (
     <div>
       <PageHeader title="Replay" description="Walk through a trade or a whole day bar by bar, as it unfolded. Prices come from your connected MT5 account." />
@@ -56,7 +54,7 @@ function Chooser({ sample }: { sample: boolean }) {
           <CardHeader title="Replay a day" />
           <label className="flex max-w-xs flex-col gap-1 text-[13px] text-ink-soft">
             Date
-            <input type="date" aria-label="Day to replay" className={cx(inputClass, "num text-[13px]")} onChange={(e) => e.target.value && router.push(`/replay?day=${e.target.value}${q}`)} />
+            <input type="date" aria-label="Day to replay" className={cx(inputClass, "num text-[13px]")} onChange={(e) => e.target.value && router.push(`/replay?day=${e.target.value}`)} />
           </label>
         </Card>
         <Card>
@@ -65,7 +63,7 @@ function Chooser({ sample }: { sample: boolean }) {
             <ul className="divide-y divide-line border-y border-line text-[13.5px]" data-testid="replay-trades">
               {data.trades.map((t) => (
                 <li key={t.id} className="flex items-center gap-3 py-1">
-                  <Link href={`/replay?trade=${t.id}${q}`} className="min-h-8 font-medium leading-8 hover:underline max-sm:min-h-11">{t.symbol}</Link>
+                  <Link href={`/replay?trade=${t.id}`} className="min-h-8 font-medium leading-8 hover:underline max-sm:min-h-11">{t.symbol}</Link>
                   <span className="text-ink-soft capitalize">{t.side}</span>
                   <span className="num text-[12.5px] text-muted">{dateTime(t.closedAt)}</span>
                   <button type="button" className="ml-auto text-[12.5px] text-muted underline underline-offset-2 hover:text-ink" onClick={() => openTrade(t.id)}>Details</button>
@@ -83,7 +81,7 @@ function Chooser({ sample }: { sample: boolean }) {
   );
 }
 
-function TradeReplay({ id, sample }: { id: number; sample: boolean }) {
+function TradeReplay({ id }: { id: number }) {
   const { openTrade, accounts } = useApp();
   const { data, error, reload } = useFetch<TradeBarsResponse>(`/api/trades/${id}/bars`);
   const lines = useMemo<PriceLine[]>(() => {
@@ -98,29 +96,29 @@ function TradeReplay({ id, sample }: { id: number; sample: boolean }) {
   const currency = accounts.find((a) => a.id === data.trade.accountId)?.currency;
   return (
     <div>
-      <PageHeader title={`Replay: ${data.trade.symbol} ${data.trade.side}`} description={`Trade #${id}. Times are ${zoneName()}.`} actions={<><Button className="max-sm:h-11" onClick={() => openTrade(id)}>Trade details</Button><Link href={`/replay${sample ? "?includeSample=1" : ""}`} className="inline-flex h-9 items-center px-2 text-[13.5px] text-ink-soft underline underline-offset-2 max-sm:h-11">Pick another</Link></>} />
+      <PageHeader title={`Replay: ${data.trade.symbol} ${data.trade.side}`} description={`Trade #${id}. Times are ${zoneName()}.`} actions={<><Button className="max-sm:h-11" onClick={() => openTrade(id)}>Trade details</Button><Link href="/replay" className="inline-flex h-9 items-center px-2 text-[13.5px] text-ink-soft underline underline-offset-2 max-sm:h-11">Pick another</Link></>} />
       {data.bars.length === 0 ? (
         <EmptyState title="No prices to replay" body={<span data-testid="no-prices">{data.reason}</span>} />
       ) : (
         <Player data={data} lines={lines} currency={currency} label={`${data.trade.symbol} price, replayed`} key={id} />
       )}
-      <div className="mt-6"><LinkedNotes tradeId={id} title={`${data.trade.symbol}, trade #${id}`} sample={sample || data.source === "simulated"} /></div>
+      <div className="mt-6"><LinkedNotes tradeId={id} title={`${data.trade.symbol}, trade #${id}`} /></div>
     </div>
   );
 }
 
-function DayReplay({ day, sample }: { day: string; sample: boolean }) {
+function DayReplay({ day }: { day: string }) {
   const search = useSearchParams();
   const router = useRouter();
   const { accounts } = useApp();
   const symbol = search.get("symbol") ?? "";
-  const { data, error, reload } = useFetch<DayResponse>(`/api/replay/day?date=${encodeURIComponent(day)}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ""}${sample ? "&includeSample=1" : ""}`);
+  const { data, error, reload } = useFetch<DayResponse>(`/api/replay/day?date=${encodeURIComponent(day)}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ""}`);
   if (error && !data) return <EmptyState title="Couldn't load this day" body={error} action={<Button onClick={reload}>Try again</Button>} />;
   if (!data) return <Spinner label="Loading the day" />;
   const currency = accounts[0]?.currency;
   return (
     <div>
-      <PageHeader title={`Replay: ${day}`} description={`Trades opened this day, one instrument at a time. Times are ${zoneName()}.`} actions={<><Link href={`/day?date=${day}${sample ? "&includeSample=1" : ""}`} className="inline-flex h-9 items-center border border-line-strong px-3.5 text-sm font-medium hover:bg-raised max-sm:h-11">Open the daily journal</Link><Link href={`/replay${sample ? "?includeSample=1" : ""}`} className="inline-flex h-9 items-center px-2 text-[13.5px] text-ink-soft underline underline-offset-2 max-sm:h-11">Pick another</Link></>} />
+      <PageHeader title={`Replay: ${day}`} description={`Trades opened this day, one instrument at a time. Times are ${zoneName()}.`} actions={<><Link href={`/day?date=${day}`} className="inline-flex h-9 items-center border border-line-strong px-3.5 text-sm font-medium hover:bg-raised max-sm:h-11">Open the daily journal</Link><Link href="/replay" className="inline-flex h-9 items-center px-2 text-[13.5px] text-ink-soft underline underline-offset-2 max-sm:h-11">Pick another</Link></>} />
       {data.symbols.length > 1 && (
         <label className="mb-3 flex items-center gap-2 text-[13px] text-ink-soft">
           Instrument
@@ -134,7 +132,7 @@ function DayReplay({ day, sample }: { day: string; sample: boolean }) {
       ) : (
         <Player key={`${day}:${data.symbol}`} data={data} lines={NO_LINES} currency={currency} label={`${data.symbol} price, replayed for ${day}`} />
       )}
-      <div className="mt-6"><LinkedNotes day={day} title={`Notes for ${day}`} sample={sample} /></div>
+      <div className="mt-6"><LinkedNotes day={day} title={`Notes for ${day}`} /></div>
     </div>
   );
 }
@@ -189,7 +187,6 @@ function Player({ data, lines, currency, label }: { data: Omit<TradeBarsResponse
     <div className="space-y-3">
       <CandleChart bars={bars} markers={markers} lines={lines} upTo={at} height={380} label={label} />
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted">
-        {data.source === "simulated" && <Badge tone="info">Simulated</Badge>}
         <span>{sourceNote(data.source, data.timeframe)}. Bars show their full range, so the order of moves inside a bar isn&apos;t known.</span>
       </p>
 

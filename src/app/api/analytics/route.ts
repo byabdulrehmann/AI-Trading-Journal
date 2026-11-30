@@ -5,7 +5,7 @@ import { zoneParts } from "@/lib/domain/zone";
 import { requireUser } from "@/lib/server/auth";
 import { filtersFrom } from "@/lib/server/filters";
 import { json } from "@/lib/server/http";
-import { hasSampleData, listInstruments } from "@/lib/server/repo/journal";
+import { listInstruments } from "@/lib/server/repo/journal";
 import { getSettings } from "@/lib/server/repo/settings";
 import { currencyScope } from "@/lib/server/scope";
 
@@ -25,10 +25,10 @@ const LEFT_OUT: Record<Exclude<Unit, "money">, string> = {
 };
 
 /** Falls back to money, and says so, when nothing can be shown in the unit asked for. */
-function restate(userId: number, trades: Trade[], unit: Unit, accounts: Account[]): { unit: Unit; trades: Trade[]; note: string | null } {
+async function restate(userId: number, trades: Trade[], unit: Unit, accounts: Account[]): Promise<{ unit: Unit; trades: Trade[]; note: string | null }> {
   if (unit === "money") return { unit, trades, note: null };
   const balances = new Map(accounts.map((a) => [a.id, a.startingBalance]));
-  const specs = new Map(unit === "pips" ? [...new Set(trades.map((t) => t.accountId))].flatMap((id) => listInstruments(userId, id).map((s) => [`${id}:${s.symbol}`, s.digits] as const)) : []);
+  const specs = new Map(unit === "pips" ? (await Promise.all([...new Set(trades.map((t) => t.accountId))].map(async (id) => (await listInstruments(userId, id)).map((s) => [`${id}:${s.symbol}`, s.digits] as const)))).flat() : []);
   const r = tradesInUnit(trades, unit, { balances, digits: (t) => specs.get(`${t.accountId}:${t.symbol}`) ?? null });
   const closed = r.trades.filter(isClosed).length;
   if (r.left > 0 && closed === 0) return { unit: "money", trades, note: `Showing money, because no closed trade here can be shown that way: ${LEFT_OUT[unit]}.` };
@@ -45,12 +45,12 @@ export async function GET(req: Request) {
   const filters = filtersFrom(new URL(req.url).searchParams);
   if (filters instanceof Response) return filters;
 
-  const { accounts, currency, currencies, trades: real } = currencyScope(user.id, filters);
+  const { accounts, currency, currencies, trades: real } = await currencyScope(user.id, filters);
 
-  const tz = getSettings(user.id).timeZone || undefined;
+  const tz = (await getSettings(user.id)).timeZone || "UTC";
   const moneyMetrics = computeMetrics(real, tz);
   const asked = new URL(req.url).searchParams.get("unit") as Unit | null;
-  const shown = restate(user.id, real, asked && UNITS.includes(asked) ? asked : "money", accounts);
+  const shown = await restate(user.id, real, asked && UNITS.includes(asked) ? asked : "money", accounts);
   const trades = shown.trades;
   const opened = (t: Trade) => zoneParts(Date.parse(t.openedAt), tz);
   const by = (keyOf: (t: Trade) => string | null) => breakdown(trades, keyOf);
@@ -62,7 +62,6 @@ export async function GET(req: Request) {
     unitNote: shown.note,
     moneyMetrics,
     score: computeScore(moneyMetrics),
-    sampleHidden: !filters.includeSample && filters.source !== "sample" && !filters.accountId && hasSampleData(user.id),
     metrics: shown.unit === "money" ? moneyMetrics : computeMetrics(trades, tz),
     equity: equityCurve(trades),
     drawdown: drawdownCurve(trades),

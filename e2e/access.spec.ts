@@ -22,8 +22,7 @@ test("signed out, API calls return 401", async ({ request }) => {
     request.get("/api/imports"),
     request.get("/api/attachments/1"),
     request.get("/api/mt5/status"),
-    request.post("/api/mt5/connect", { data: {} }),
-    request.post("/api/data/sample"),
+    request.post("/api/connectors", { data: {} }),
   ];
   for (const res of await Promise.all(calls)) expect(`${res.url()} ${res.status()}`).toBe(`${res.url()} 401`);
 

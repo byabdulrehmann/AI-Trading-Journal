@@ -22,8 +22,8 @@ export function alertText(a: { name: string; currency: string; rule: RuleCheck }
 }
 
 /** Shown on the dashboard and the Progress page: limits close to breaking, or broken today. */
-export function ChallengeAlerts({ includeSample, link = true }: { includeSample: boolean; link?: boolean }) {
-  const { data } = useFetch<{ alerts: Alert[] }>(`/api/challenges?alerts=1${includeSample ? "&includeSample=1" : ""}`);
+export function ChallengeAlerts({ link = true }: { link?: boolean }) {
+  const { data } = useFetch<{ alerts: Alert[] }>("/api/challenges?alerts=1");
   if (!data?.alerts.length) return null;
   return (
     <div className="mb-4 flex flex-col gap-2" data-testid="challenge-alerts">

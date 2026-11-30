@@ -1,25 +1,26 @@
 import type { Metadata } from "next";
 import { CtaBand, PageHead } from "@/components/site/PageBlocks";
 import { Shot } from "@/components/site/parts";
+import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = {
   title: "Platform",
-  description: "How Jarvis fits a trader's day: MT5 sync with the read-only investor password, a journal and analytics that run on your own computer, and what it is built with.",
+  description: `How ${BRAND} fits a trader's day: MT5 sync through a read-only connector, a journal and analytics built on your own record, and what it is built with.`,
   alternates: { canonical: "/platform" },
 };
 
 const DAY = [
   ["Before the session", "Write the day's plan in the daily journal: bias, levels, what would make you stop.", "day"],
-  ["During the session", "Trade in MT5 as usual. Jarvis syncs the account on the interval you set; manual trades can be logged in seconds.", "journal"],
+  ["During the session", `Trade in MT5 as usual. ${BRAND} syncs the account on the interval you set; manual trades can be logged in seconds.`, "journal"],
   ["After the session", "Every closed trade lands on its day with fills, costs and R. Add notes, screenshots, tags and whether you followed the plan.", "drawer"],
   ["At the weekend", "Reports, patterns and the calendar show what worked. Practice on past bars, then plan the next week.", "reportsOverview"],
 ] as const;
 
 const STACK = [
-  ["Application", "A Next.js and React app that runs on your computer and opens in your browser."],
-  ["Database", "SQLite, stored in a file on your machine, with automatic daily backups that keep the last seven."],
-  ["MT5 bridge", "A local Python service using MetaQuotes' official MetaTrader5 package, signed in with the investor password only."],
-  ["Credentials", "The investor password is encrypted with AES-256-GCM, with its key kept outside the database, and never sent to the browser."],
+  ["Application", "A Next.js and React web app that opens in your browser."],
+  ["Database", "Postgres, backed up continuously by the database host with point-in-time restore."],
+  ["MT5 connector", "An Expert Advisor you run in your own MetaTrader 5. It sends closed deals, positions and balance over HTTPS with a token you can revoke, and it contains no trading calls."],
+  ["Credentials", "No MT5 password is ever asked for or stored. Connector tokens are kept only as hashes, and keys you save, such as an AI key, are encrypted with AES-256-GCM."],
   ["Calculations", "Every figure is worked out from your closed trades, with documented conventions for costs, partial exits and missing stops."],
   ["AI, optional", "The AI Coach uses a model provider you connect yourself, and sends only what your privacy settings allow."],
 ];
@@ -27,7 +28,7 @@ const STACK = [
 export default function PlatformPage() {
   return (
     <>
-      <PageHead title="One record of your trading, on your own computer." lede="Jarvis brings your MT5 history, imports and manual trades into one journal, works out honest figures from it, and helps you review and plan. It never places a trade." />
+      <PageHead title="One record of your trading." lede={`${BRAND} brings your MT5 history, imports and manual trades into one journal, works out honest figures from it, and helps you review and plan. It never places a trade.`} />
 
       <section id="day" className="s-section pt-0" aria-labelledby="day-h">
         <div className="s-wrap">
@@ -50,14 +51,14 @@ export default function PlatformPage() {
         <div className="s-wrap grid gap-12 lg:grid-cols-2">
           <div>
             <h2 id="mt5-h" className="s-display s-h2" data-reveal="words">MT5, read-only.</h2>
-            <p className="s-lede mt-6">MetaTrader 5 gives every account two passwords. The trading password can place orders. The investor password can only look. Jarvis asks for the investor password and nothing else.</p>
+            <p className="s-lede mt-6">A small connector runs in your own MetaTrader 5 and sends {BRAND} what the account holds. It has no code that can trade, and it never asks for or sends any MT5 password.</p>
           </div>
           <ol className="s-rise flex flex-col gap-6">
             {[
-              ["Open Accounts and MT5 in Jarvis", "Enter your account number, your broker's server and the investor password."],
-              ["Jarvis signs in, read-only", "Its own MT5 terminal signs in on your computer. It refuses to read if it finds itself on any other account."],
-              ["History and positions sync", "Closed deals become trades; open positions, balance, equity and floating P&L are kept current on your interval."],
-              ["Disconnect any time", "Disconnecting deletes the stored password. Your journal stays."],
+              [`Make a token in ${BRAND}`, "Under Accounts, make a connector token and download the connector."],
+              ["Add the connector to MT5", "Allow the journal's address for web requests, then drag the connector onto any chart and paste the token."],
+              ["History and positions arrive", "Closed deals become trades; open positions, balance, equity and floating P&L are reported every minute while MT5 runs."],
+              ["Revoke any time", "Revoking the token stops the connector at its next report. Your journal stays."],
             ].map(([t, b], i) => (
               <li key={t} className="grid grid-cols-[auto_1fr] gap-5 border-t border-[var(--s-line)] pt-6">
                 <span className="s-data text-[13px] text-[var(--s-muted)]">{String(i + 1).padStart(2, "0")}</span>
@@ -76,10 +77,9 @@ export default function PlatformPage() {
           <h2 id="private-h" className="s-display s-h2" data-reveal="words">Private and local.</h2>
           <div className="s-rise grid gap-8 sm:grid-cols-2">
             {[
-              ["Your data stays with you", "Trades, notes, screenshots and settings live in a database file on your computer. There is no Jarvis server holding them."],
-              ["It only answers on your machine", "Jarvis listens on your own computer and refuses requests from other sites or other machines."],
-              ["Yours to take", "Export everything as JSON or your trades as CSV, and keep daily backups."],
-              ["Sample data is always labelled", "Built-in sample trades help you explore, and every screen says when it is showing them."],
+              ["Private to your account", "Every record is tied to your account and checked on every request, so no other user can read or change it."],
+              ["Keys kept encrypted", "AI provider keys you add are encrypted before they are stored, and never sent back to the browser."],
+              ["Yours to take", "Export everything as JSON or your trades as CSV, whenever you like."],
             ].map(([t, b]) => (
               <div key={t}>
                 <h3 className="text-[18px] font-semibold text-[var(--s-ink)]">{t}</h3>

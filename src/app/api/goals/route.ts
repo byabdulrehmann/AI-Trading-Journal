@@ -7,6 +7,6 @@ export async function POST(req: Request) {
   if (user instanceof Response) return user;
   const data = await body(req, GoalInput);
   if (data instanceof Response) return data;
-  const r = createGoal(user.id, data);
+  const r = await createGoal(user.id, data);
   return r.ok ? json({ id: r.id }, 201) : fail(r.reason, 422);
 }

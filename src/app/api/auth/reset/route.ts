@@ -13,10 +13,10 @@ const Body = z.object({
 /** Forgotten password: email, recovery code and a new password. Signed out, so it's limited per client and per email. */
 export async function POST(req: Request) {
   await connection();
-  if (rateLimited(`reset:${await clientKey()}`)) return fail("Too many attempts. Try again in 15 minutes.", 429);
+  if (await rateLimited(`reset:${await clientKey()}`)) return fail("Too many attempts. Try again in 15 minutes.", 429);
   const data = await body(req, Body);
   if (data instanceof Response) return data;
-  if (rateLimited(`reset-email:${data.email}`)) return fail("Too many attempts. Try again in 15 minutes.", 429);
+  if (await rateLimited(`reset-email:${data.email}`)) return fail("Too many attempts. Try again in 15 minutes.", 429);
   const done = await resetWithRecoveryCode(data.email, data.code, data.password);
   if (!done) return fail("That email and recovery code don't match.", 401);
   await startSession(done.user.id);

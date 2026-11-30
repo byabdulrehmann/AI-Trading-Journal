@@ -11,9 +11,9 @@ export async function POST(req: Request) {
   const data = await body(req, Body);
   if (data instanceof Response) return data;
   const key = `password:${user.id}`;
-  if (rateLimited(key)) return fail("Too many attempts. Try again in 15 minutes.", 429);
+  if (await rateLimited(key)) return fail("Too many attempts. Try again in 15 minutes.", 429);
   if (!(await changePassword(user.id, data.current, data.next))) return fail("That isn't your current password.", 401);
-  clearRateLimit(key);
+  await clearRateLimit(key);
   await startSession(user.id);
   return json({ ok: true });
 }

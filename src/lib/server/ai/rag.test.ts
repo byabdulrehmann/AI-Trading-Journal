@@ -4,9 +4,9 @@ import { ftsQuery, fuse, kindsFor, RECORD_KINDS } from "./rag";
 import { toSpeech } from "@/components/jarvis/useVoice";
 
 describe("retrieval helpers", () => {
-  test("a question becomes quoted words, without filler words or FTS syntax", () => {
-    assert.equal(ftsQuery("Why did I lose on EURUSD?"), '"lose" OR "eurusd"');
-    assert.equal(ftsQuery('NEAR "x" OR * -y'), '"near"');
+  test("a question becomes its words joined by OR, without filler words or query syntax", () => {
+    assert.equal(ftsQuery("Why did I lose on EURUSD?"), "lose | eurusd");
+    assert.equal(ftsQuery('NEAR "x" OR * -y & !z'), "near");
     assert.equal(ftsQuery("what is the ?"), null);
   });
 

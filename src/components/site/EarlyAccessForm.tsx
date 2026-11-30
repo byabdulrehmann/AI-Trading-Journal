@@ -4,6 +4,7 @@ import { useState } from "react";
 import { cx } from "@/components/ui";
 import { Arrow } from "./parts";
 import { useSound } from "./sound";
+import { BRAND } from "@/lib/brand";
 
 type Errors = Partial<Record<"name" | "email" | "trades" | "message" | "form", string>>;
 
@@ -36,7 +37,7 @@ export function EarlyAccessForm({ initial }: { initial?: "sent" | "error" }) {
       setErrors(next);
       setState("idle");
     } catch {
-      setErrors({ form: "Jarvis didn't answer. Check that it is running, then try again." });
+      setErrors({ form: `${BRAND} didn't answer. Check that it is running, then try again.` });
       setState("idle");
     }
   };
@@ -45,7 +46,7 @@ export function EarlyAccessForm({ initial }: { initial?: "sent" | "error" }) {
     return (
       <div role="status" className="rounded-[var(--s-radius-lg)] border border-[var(--s-line-strong)] bg-[var(--s-surface)] p-8" data-testid="early-access-sent">
         <h3 className="s-display s-h3">Request saved.</h3>
-        <p className="s-body mt-3">Your request is stored in this Jarvis, where its owner reads early-access requests. No email has been sent and no account has been created.</p>
+        <p className="s-body mt-3">Your request is stored in this {BRAND}, where its owner reads early-access requests. No email has been sent and no account has been created.</p>
       </div>
     );
   }
@@ -85,7 +86,7 @@ export function EarlyAccessForm({ initial }: { initial?: "sent" | "error" }) {
           {state === "sending" ? "Saving…" : "Request early access"}
           {state !== "sending" && <Arrow />}
         </button>
-        <p id="ea-form-note" className="text-[13px] text-[var(--s-muted)]">Saved in this Jarvis for its owner. Not emailed, and no account is created.</p>
+        <p id="ea-form-note" className="text-[13px] text-[var(--s-muted)]">Saved in this {BRAND} for its owner. Not emailed, and no account is created.</p>
       </div>
     </form>
   );

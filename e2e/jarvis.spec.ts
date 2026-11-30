@@ -25,7 +25,7 @@ test("with the in-browser model, the server sends the instructions instead of a 
       ["assistant", "Recorded: a quiet week.", "browser"],
     ]);
   } finally {
-    await page.request.post("/api/jarvis/providers", { data: { provider: "demo", model: null } });
+    await page.request.post("/api/jarvis/providers", { data: { provider: "browser", model: null } });
   }
 });
 
@@ -66,15 +66,28 @@ test("voice: a spoken question is sent, and with read-aloud on the reply is spok
     };
     speechSynthesis.speak = (u: SpeechSynthesisUtterance) => void (w.__spoken as string[]).push(u.text);
   });
-  await page.request.post("/api/jarvis/providers", { data: { provider: "demo", model: null } });
+  // A fixed reply from the chat stream: this test is about the voice, not a model.
+  await page.route("**/api/jarvis/chat", (route) =>
+    route.fulfill({
+      headers: { "content-type": "text/event-stream" },
+      body: [
+        ["meta", { conversationId: 1, provider: "test", providerLabel: "Test", model: "fixed", external: false, disclosure: [], notice: null }],
+        ["delta", { text: "**You followed** your plan on most trades." }],
+        ["done", { messageId: 1 }],
+      ].map(([e, d]) => `event: ${e}
+data: ${JSON.stringify(d)}
+
+`).join(""),
+    }),
+  );
   await open(page, "/jarvis");
   const aloud = page.getByRole("button", { name: /Read aloud/ });
   await aloud.click();
   await expect(aloud).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText(/may send the audio to its maker/)).toBeVisible();
+  await expect(page.getByText(/Chrome sends the audio to Google and Edge to Microsoft/)).toBeVisible();
   await page.getByRole("button", { name: "Speak your question" }).click();
   await expect(page.getByText("How well have I stuck to my plans?").last()).toBeVisible();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken.join(" ")), { timeout: 15_000 }).toMatch(/Demo mode/);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken.join(" ")), { timeout: 15_000 }).toMatch(/You followed your plan/);
   expect(await page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken.join(" "))).not.toMatch(/[*_#]/);
   await aloud.click();
   await expect(aloud).toHaveAttribute("aria-pressed", "false");

@@ -9,6 +9,6 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/routine/[id]">
   if (!id) return fail("Step not found.", 404);
   const data = await patchBody(req, RoutineItemPatch);
   if (data instanceof Response) return data;
-  const item = updateRoutineItem(user.id, id, data);
+  const item = await updateRoutineItem(user.id, id, data);
   return item ? json({ item }) : fail("Step not found.", 404);
 }

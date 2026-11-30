@@ -8,18 +8,19 @@ import { SiteNav } from "./SiteNav";
 import { SmoothScroll } from "./scroll";
 import { SoundProvider } from "./sound";
 import { pagePath } from "@/lib/site-paths";
+import { BRAND } from "@/lib/brand";
 
 export const HOME_CHAPTERS = [
-  { id: "enter", label: "Enter Jarvis" },
+  { id: "enter", label: `Enter ${BRAND}` },
   { id: "chart", label: "Every candle" },
   { id: "problem", label: "The trader's problem" },
-  { id: "introducing", label: "Introducing Jarvis" },
+  { id: "introducing", label: `Introducing ${BRAND}` },
   { id: "journal", label: "The trading journal" },
   { id: "mt5", label: "MT5 monitoring" },
   { id: "analytics", label: "Performance analytics" },
   { id: "psychology", label: "Trading psychology" },
   { id: "next", label: "What comes next" },
-  { id: "reveal", label: "Jarvis" },
+  { id: "reveal", label: `${BRAND}` },
 ];
 
 export function SiteChrome({ children }: { children: React.ReactNode }) {

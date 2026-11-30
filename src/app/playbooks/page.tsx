@@ -14,13 +14,12 @@ import { PLAYBOOK_TEMPLATES, RULE_GROUPS, type MissedTrade, type PlaybookRule, t
 import { CurrencyPicker } from "@/components/CurrencyPicker";
 import { Suspended } from "@/components/Suspended";
 import { TradeFilters } from "@/components/TradeFilters";
-import { Badge, Button, Card, CardHeader, EmptyState, Field, Metric, PageHeader, Segmented, Spinner, cx, inputClass } from "@/components/ui";
+import { Button, Card, CardHeader, EmptyState, Field, Metric, PageHeader, Segmented, Spinner, cx, inputClass } from "@/components/ui";
 
 interface Playbook {
   id: number;
   name: string;
   description: string;
-  isSample: boolean;
   rules: PlaybookRule[];
   stats: PlaybookStats;
   missed: MissedSummary;
@@ -150,7 +149,6 @@ function Playbooks() {
                       <tr key={p.id} data-playbook={p.name} className="border-b border-line hover:bg-raised">
                         <th scope="row" className="py-1.5 pr-3 text-left font-normal">
                           <Link href={hrefFor(p.id)} scroll={false} className="font-medium underline-offset-2 hover:underline">{p.name}</Link>
-                          {p.isSample && <Badge tone="info" className="ml-2">Sample</Badge>}
                         </th>
                         <td className={cell}>{p.rules.length}</td>
                         <td className={cell}>{p.stats.closed}</td>
@@ -354,9 +352,7 @@ function RulesEditor({ playbook, save }: { playbook: Playbook; save: (rules: { i
 
 function MissedTrades({ playbook, onChanged }: { playbook: Playbook; onChanged: () => void }) {
   const { toast } = useApp();
-  const search = useSearchParams();
-  const sample = search.get("includeSample") === "1";
-  const { data, reload } = useFetch<{ missed: MissedTrade[] }>(`/api/missed${sample ? "?includeSample=1" : ""}`);
+  const { data, reload } = useFetch<{ missed: MissedTrade[] }>("/api/missed");
   const list = (data?.missed ?? []).filter((m) => m.strategyId === playbook.id);
   const blank = () => ({ symbol: "", side: "long" as "long" | "short", at: toLocalInput(new Date().toISOString()), entry: "", stop: "", exit: "", reason: "" });
   const [form, setForm] = useState(blank);
@@ -393,7 +389,6 @@ function MissedTrades({ playbook, onChanged }: { playbook: Playbook; onChanged: 
               <span className="font-medium">{t.symbol}</span>
               <span className="text-ink-soft capitalize">{t.side}</span>
               <span className="num text-[12.5px] text-muted">{dateOnly(t.at)}</span>
-              {t.isSample && <Badge tone="info">Sample</Badge>}
               <span className="order-last min-w-0 basis-full text-[13px] text-muted sm:order-none sm:flex-1 sm:basis-0 sm:truncate">{t.reason}</span>
               <span className={cx("num", toneOf(t.r))}>{rFmt(t.r)}</span>
               <Button

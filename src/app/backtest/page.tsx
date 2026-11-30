@@ -13,7 +13,7 @@ import { TIMEFRAME_SECONDS, type Bar, type BarMarker, type Timeframe } from "@/l
 import type { Trade } from "@/lib/domain/types";
 import { CandleChart, type PriceLine } from "@/components/charts/CandleChart";
 import { Suspended } from "@/components/Suspended";
-import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, Notice, PageHeader, Segmented, Spinner, cx, inputClass } from "@/components/ui";
+import { Button, Card, CardHeader, Dialog, EmptyState, Field, PageHeader, Segmented, Spinner, cx, inputClass } from "@/components/ui";
 
 interface Session {
   id: number;
@@ -27,8 +27,6 @@ interface Session {
   currency: string;
   startingBalance: number;
   strategy: string;
-  source: "mt5" | "simulated";
-  isSample: boolean;
   updatedAt: string;
   trades: number;
   open: number;
@@ -42,6 +40,7 @@ interface View {
   trades: Trade[];
   atEnd: boolean;
   reason: string | null;
+  source: string | null;
 }
 
 const TIMEFRAMES: { value: Timeframe; label: string; bars: string }[] = [
@@ -74,11 +73,9 @@ function Backtest() {
 }
 
 function Sessions() {
-  const search = useSearchParams();
   const router = useRouter();
-  const { toast } = useApp();
-  const sample = search.get("includeSample") === "1";
-  const { data, error, reload } = useFetch<{ sessions: Session[]; sampleHidden: boolean }>(`/api/backtests${sample ? "?includeSample=1" : ""}`);
+  const { toast, refresh } = useApp();
+  const { data, error, reload } = useFetch<{ sessions: Session[] }>("/api/backtests");
   const [creating, setCreating] = useState(false);
 
   const remove = async (s: Session) => {
@@ -86,6 +83,7 @@ function Sessions() {
     try {
       await api(`/api/backtests/${s.id}`, { method: "DELETE" });
       reload();
+      await refresh(); // its account went with it
     } catch (e) {
       toast({ message: e instanceof Error ? e.message : "Couldn't delete it.", tone: "error" });
     }
@@ -105,8 +103,8 @@ function Sessions() {
       ) : data.sessions.length === 0 ? (
         <EmptyState
           title="No backtests yet"
-          body="Pick an instrument, a timeframe and a stretch of the past. Prices come from your connected MT5 broker."
-          action={<span className="flex flex-wrap justify-center gap-2"><Button variant="primary" onClick={() => setCreating(true)}>New session</Button>{data.sampleHidden && <Link href="/backtest?includeSample=1" className={linkButton}>See the sample session</Link>}</span>}
+          body="Pick a currency pair, gold or silver, a timeframe and a stretch of the past, and trade it bar by bar on the market's past prices."
+          action={<span className="flex flex-wrap justify-center gap-2"><Button variant="primary" onClick={() => setCreating(true)}>New session</Button></span>}
         />
       ) : (
         <Card>
@@ -127,7 +125,6 @@ function Sessions() {
                   <tr key={s.id} className="border-b border-line">
                     <th scope="row" className="py-1.5 text-left font-medium">
                       <Link href={`/backtest?session=${s.id}`} className="hover:underline">{s.name}</Link>
-                      {s.isSample && <Badge tone="info" className="ml-2">Sample</Badge>}
                     </th>
                     <td className="py-1.5 pl-3 text-ink-soft">{s.symbol}, {TIMEFRAMES.find((t) => t.value === s.timeframe)?.label}</td>
                     <td className="num py-1.5 pl-3 text-ink-soft">{dateOnly(s.start)} to {dateOnly(s.end)}</td>
@@ -141,7 +138,6 @@ function Sessions() {
               </tbody>
             </table>
           </div>
-          {data.sampleHidden && <p className="mt-3 text-[13px] text-muted">A sample session is hidden. <Link href="/backtest?includeSample=1" className="text-ink-soft underline underline-offset-2 hover:text-ink">Show it</Link></p>}
         </Card>
       )}
       <NewSession open={creating} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); router.push(`/backtest?session=${id}`); }} />
@@ -150,7 +146,7 @@ function Sessions() {
 }
 
 function NewSession({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: number) => void }) {
-  const { toast } = useApp();
+  const { toast, refresh } = useApp();
   const { data: facets } = useFetch<{ symbols: string[]; strategies: string[] }>(open ? "/api/facets" : null);
   const blank = () => {
     const end = new Date(Date.now() - 86400000);
@@ -170,6 +166,8 @@ function NewSession({ open, onClose, onCreated }: { open: boolean; onClose: () =
       const { session } = await api<{ session: Session }>("/api/backtests", { method: "POST", json: { name: form.name, symbol: form.symbol, timeframe: form.timeframe, start: fromLocalInput(form.start), end: fromLocalInput(form.end), startingBalance: Number(form.balance), strategy: form.strategy } });
       setForm(blank());
       setErrors({});
+      // The session has its own account: every page's account list needs it, the report filter included.
+      await refresh();
       onCreated(session.id);
     } catch (err) {
       const fe = fieldErrors(err);
@@ -264,7 +262,6 @@ function SessionPlayer({ id }: { id: number }) {
   if (!data) return <Spinner label="Loading the session" />;
   const s = data.session;
   const last = data.bars.at(-1);
-  const sample = s.isSample ? "&includeSample=1" : "";
   const m = stats.data?.metrics;
 
   return (
@@ -275,10 +272,9 @@ function SessionPlayer({ id }: { id: number }) {
         actions={<>
           <Link href={`/analytics?accountId=${s.accountId}`} className={linkButton}>Full report</Link>
           <Link href={`/analytics?tab=compare&a.accountId=${s.accountId}&b.symbol=${encodeURIComponent(s.symbol)}`} className={linkButton}>Compare with live</Link>
-          <Link href={`/backtest${s.isSample ? "?includeSample=1" : ""}`} className="inline-flex h-9 items-center px-2 text-[13.5px] text-ink-soft underline underline-offset-2 max-sm:h-11">All sessions</Link>
+          <Link href="/backtest" className="inline-flex h-9 items-center px-2 text-[13.5px] text-ink-soft underline underline-offset-2 max-sm:h-11">All sessions</Link>
         </>}
       />
-      {s.source === "simulated" && <Notice tone="info">Sample session on made-up prices, to show how backtesting works. Its results aren&apos;t real.</Notice>}
       {data.reason ? (
         <EmptyState title="Prices can't be read just now" body={<span data-testid="no-prices">{data.reason}</span>} action={<Button onClick={reload}>Try again</Button>} />
       ) : (
@@ -286,7 +282,7 @@ function SessionPlayer({ id }: { id: number }) {
           <div className="min-w-0 space-y-3">
             <CandleChart bars={data.bars} markers={data.markers} lines={lines} height={400} label={`${s.symbol} price, up to the session's current bar`} />
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted">
-              {s.source === "simulated" ? <Badge tone="info">Simulated</Badge> : <span>Your MT5 broker&apos;s bid prices.</span>}
+              <span>Prices from {data.source ?? "the market-data provider"}; a broker&apos;s own quotes may differ slightly.</span>
               <span>Orders fill at the bar&apos;s close. A stop or target fills at its level, or at the open when price gaps past it. With both in one bar, the stop is taken.</span>
             </p>
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Session controls">
@@ -342,7 +338,7 @@ function SessionPlayer({ id }: { id: number }) {
                   <div><dt className="text-muted">Max drawdown</dt><dd className="num">{money(-m.maxDrawdown, s.currency)}</dd></div>
                 </dl>
               )}
-              <p className="mt-3 text-[12.5px] text-muted">Costs use your fee defaults from Settings. <Link href={`/journal?accountId=${s.accountId}${sample}`} className="text-ink-soft underline underline-offset-2 hover:text-ink">Open its trades in the journal</Link> to tag and review them.</p>
+              <p className="mt-3 text-[12.5px] text-muted">Costs use your fee defaults from Settings. <Link href={`/journal?accountId=${s.accountId}`} className="text-ink-soft underline underline-offset-2 hover:text-ink">Open its trades in the journal</Link> to tag and review them.</p>
             </Card>
           </div>
         </div>

@@ -118,7 +118,7 @@ export function useJarvisChat(onModelSwitched?: () => void) {
               patch((m) => ({ ...m, content: m.content + data.text }));
             } else if (event === "error") {
               // Provider failed; a demo reply may follow in the same stream.
-              patch((m) => ({ ...m, error: data.message + (data.fallback ? " Showing a demo-mode reply instead." : ""), content: data.fallback ? "" : m.content }));
+              patch((m) => ({ ...m, error: data.message }));
             } else if (event === "done") {
               patch((m) => ({ ...m, id: data.messageId }));
               if (data.switched) onModelSwitched?.();

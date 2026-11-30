@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { Settings, Trade } from "@/lib/domain/types";
-import { db, transaction } from "../db";
+import { all, one, run, tx } from "../db";
 import { listTrades } from "../repo/journal";
 import { listDays } from "../repo/daily";
 import { listPlaybooks } from "../repo/playbooks";
@@ -58,29 +58,24 @@ function tradeDocs(t: Trade): RecordDoc[] {
   return docs;
 }
 
-/** Every record the user can search, built fresh from the journal. Sample data counts only while it's all there is. */
-export function documents(userId: number): RecordDoc[] {
-  const real = listTrades(userId);
-  const sample = real.length === 0;
-  const trades = sample ? listTrades(userId, { includeSample: true }) : real;
-  const docs = trades.flatMap(tradeDocs);
-  for (const d of listDays(userId, sample))
+/** Every record the user can search, built fresh from the journal. */
+export async function documents(userId: number): Promise<RecordDoc[]> {
+  const docs = (await listTrades(userId)).flatMap(tradeDocs);
+  for (const d of await listDays(userId))
     if (d.plan.trim() || d.recap.trim()) docs.push({ kind: "journal", ref: d.date, text: `Daily journal ${d.date}. Plan: ${d.plan}\nRecap: ${d.recap}` });
-  const notes = db()
-    .prepare(`SELECT id, title, body FROM notes WHERE user_id = ? AND deleted_at IS NULL ${sample ? "" : "AND is_sample = 0"}`)
-    .all(userId) as { id: number; title: string; body: string }[];
+  const notes = (await all("SELECT id, title, body FROM notes WHERE user_id = ? AND deleted_at IS NULL", userId)) as { id: number; title: string; body: string }[];
   for (const n of notes) if (n.title.trim() || n.body.trim()) docs.push({ kind: "note", ref: String(n.id), text: `${n.title}\n${n.body}` });
-  for (const p of listPlaybooks(userId, sample))
+  for (const p of await listPlaybooks(userId))
     docs.push({ kind: "playbook", ref: String(p.id), text: `Playbook ${p.name}. ${p.description}\n${p.rules.map((r) => `${r.group}: ${r.text}`).join("\n")}` });
   return docs.map((d) => ({ ...d, text: d.text.slice(0, MAX_TEXT) }));
 }
 
 const STOP = new Set("a an and are as at be but by can did do does for from had has have how i in is it me my of on or so that the this to was were what when where which who why will with you your about any did".split(" "));
 
-/** An FTS5 query of the question's words, any of which may match. Null when nothing is left to search for. */
+/** A Postgres tsquery of the question's words, any of which may match. Null when nothing is left to search for. */
 export function ftsQuery(question: string): string | null {
   const words = [...new Set(question.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [])].filter((w) => !STOP.has(w)).slice(0, 24);
-  return words.length ? words.map((w) => `"${w}"`).join(" OR ") : null;
+  return words.length ? words.join(" | ") : null;
 }
 
 /** Reciprocal rank fusion: merges ranked lists, rewarding items high in any of them. */
@@ -128,14 +123,14 @@ async function embed(texts: string[]): Promise<Float32Array[] | null> {
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const toBlob = (v: Float32Array) => new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
-const fromBlob = (b: Uint8Array) => new Float32Array(b.slice().buffer);
+// A copy first: Postgres hands back a Buffer, whose .buffer can be a shared pool.
+const fromBlob = (b: Uint8Array) => new Float32Array(new Uint8Array(b).buffer);
 
 /** Brings the user's index in line with their records: new and changed ones are (re)embedded, removed ones dropped. */
 export async function syncIndex(userId: number): Promise<void> {
-  const conn = db();
-  const docs = documents(userId);
+  const docs = await documents(userId);
   const stored = new Map(
-    (conn.prepare("SELECT kind, ref_id, hash, vec IS NOT NULL AS has_vec FROM rag_chunks WHERE user_id = ?").all(userId) as { kind: string; ref_id: string; hash: string; has_vec: number }[]).map(
+    ((await all("SELECT kind, ref_id, hash, vec IS NOT NULL AS has_vec FROM rag_chunks WHERE user_id = ?", userId)) as { kind: string; ref_id: string; hash: string; has_vec: number }[]).map(
       (r) => [`${r.kind}:${r.ref_id}`, r],
     ),
   );
@@ -146,14 +141,12 @@ export async function syncIndex(userId: number): Promise<void> {
   });
   const vectors = changed.length ? await embed(changed.map((d) => d.text)) : null;
   const keep = new Set(docs.map((d) => `${d.kind}:${d.ref}`));
-  transaction(conn, () => {
-    const remove = conn.prepare("DELETE FROM rag_chunks WHERE user_id = ? AND kind = ? AND ref_id = ?");
-    for (const [key, s] of stored) if (!keep.has(key)) remove.run(userId, s.kind, s.ref_id);
-    const upsert = conn.prepare(
-      `INSERT INTO rag_chunks (user_id, kind, ref_id, hash, text, vec) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (user_id, kind, ref_id) DO UPDATE SET hash = excluded.hash, text = excluded.text, vec = excluded.vec`,
-    );
-    changed.forEach((d, i) => upsert.run(userId, d.kind, d.ref, sha(d.text), d.text, vectors ? toBlob(vectors[i]) : null));
+  await tx(async () => {
+    const remove = "DELETE FROM rag_chunks WHERE user_id = ? AND kind = ? AND ref_id = ?";
+    for (const [key, s] of stored) if (!keep.has(key)) (await run(remove, userId, s.kind, s.ref_id));
+    const upsert = `INSERT INTO rag_chunks (user_id, kind, ref_id, hash, text, vec) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, kind, ref_id) DO UPDATE SET hash = excluded.hash, text = excluded.text, vec = excluded.vec`;
+    for (const [i, d] of changed.entries()) await run(upsert, userId, d.kind, d.ref, sha(d.text), d.text, vectors ? toBlob(vectors[i]) : null);
   });
 }
 
@@ -162,18 +155,17 @@ export async function retrieve(userId: number, question: string, sharing: Settin
   const kinds = kindsFor(sharing);
   if (!kinds.length || limit < 1) return [];
   await syncIndex(userId);
-  const conn = db();
   const inKinds = `kind IN (${kinds.map(() => "?").join(", ")})`;
 
   const lists: number[][] = [];
   const match = ftsQuery(question);
   if (match)
     lists.push(
-      (conn.prepare(`SELECT c.id FROM rag_fts JOIN rag_chunks c ON c.id = rag_fts.rowid WHERE rag_fts MATCH ? AND c.user_id = ? AND c.${inKinds} ORDER BY bm25(rag_fts) LIMIT ${POOL}`).all(match, userId, ...kinds) as { id: number }[]).map((r) => r.id),
+      ((await all(`SELECT id FROM rag_chunks WHERE tsv @@ to_tsquery('english', ?) AND user_id = ? AND ${inKinds} ORDER BY ts_rank(tsv, to_tsquery('english', ?)) DESC LIMIT ${POOL}`, match, userId, ...kinds, match)) as { id: number }[]).map((r) => r.id),
     );
   const [q] = (await embed([question])) ?? [];
   if (q) {
-    const rows = conn.prepare(`SELECT id, vec FROM rag_chunks WHERE user_id = ? AND ${inKinds} AND vec IS NOT NULL`).all(userId, ...kinds) as { id: number; vec: Uint8Array }[];
+    const rows = (await all(`SELECT id, vec FROM rag_chunks WHERE user_id = ? AND ${inKinds} AND vec IS NOT NULL`, userId, ...kinds)) as { id: number; vec: Uint8Array }[];
     const scored = rows.map((r) => {
       const v = fromBlob(r.vec);
       let dot = 0;
@@ -184,9 +176,9 @@ export async function retrieve(userId: number, question: string, sharing: Settin
   }
 
   const top = fuse(lists).slice(0, limit);
-  const get = conn.prepare("SELECT kind, ref_id, text FROM rag_chunks WHERE id = ? AND user_id = ?");
-  return top.flatMap(({ id, score }) => {
-    const r = get.get(id, userId) as { kind: RecordKind; ref_id: string; text: string } | undefined;
+  const get = "SELECT kind, ref_id, text FROM rag_chunks WHERE id = ? AND user_id = ?";
+  const found = await Promise.all(top.map(async ({ id, score }) => ({ score, r: (await one(get, id, userId)) as { kind: RecordKind; ref_id: string; text: string } | undefined })));
+  return found.flatMap(({ r, score }) => {
     return r ? [{ kind: r.kind, ref: r.ref_id, text: r.text, score }] : [];
   });
 }

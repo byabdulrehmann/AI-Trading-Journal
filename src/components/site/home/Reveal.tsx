@@ -8,6 +8,7 @@ import { Arrow, Magnetic } from "../parts";
 import { CTA_HREF, CTA_LABEL, Mark } from "../SiteNav";
 import { useReducedMotion } from "../scroll";
 import { useSound } from "../sound";
+import { BRAND } from "@/lib/brand";
 
 /** Act 09: a red light rises out of the black, the Jarvis mark lands in it, then one line and one action. */
 export function Reveal() {
@@ -48,16 +49,16 @@ export function Reveal() {
             <span className="block overflow-hidden pb-[0.2em] -mb-[0.14em]"><span className="reveal-line block">Stop guessing.</span></span>
             <span className="block overflow-hidden pb-[0.2em] -mb-[0.14em]"><span className="reveal-line block">Start understanding your trading.</span></span>
           </h2>
-          <p className="reveal-cta s-lede mx-auto mt-7 max-w-[38ch]">Bring your trading activity, performance and intelligence together with Jarvis.</p>
+          <p className="reveal-cta s-lede mx-auto mt-7 max-w-[38ch]">Bring your trading activity, performance and intelligence together with {BRAND}.</p>
           <div className="reveal-cta mt-10 flex flex-wrap items-center justify-center gap-3">
             <Magnetic strength={0.35}>
               <Link href="/platform" className="s-btn s-btn-primary h-14! px-8! text-[17px]!">
-                Discover Jarvis <Arrow />
+                Discover {BRAND} <Arrow />
               </Link>
             </Magnetic>
             <Link href={CTA_HREF} className="s-btn s-btn-ghost h-14! px-7! text-[17px]!">{CTA_LABEL}</Link>
           </div>
-          <p className="reveal-cta s-caption mt-6">Early access is by request. Jarvis runs on your own computer.</p>
+          <p className="reveal-cta s-caption mt-6">Early access is by request.</p>
         </div>
       </div>
     </section>

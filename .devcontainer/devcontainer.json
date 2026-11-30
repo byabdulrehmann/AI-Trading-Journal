@@ -1,0 +1,15 @@
+{
+  // GitHub Codespaces / Dev Containers. Everything (npm, Playwright, Docker builds, the voice models) downloads here,
+  // not on a developer's computer. Secrets come from Codespaces secrets, never from committed files.
+  "name": "Journal",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "26" },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1": {}
+  },
+  "postCreateCommand": "npm ci && npx playwright install --with-deps chromium",
+  "forwardPorts": [3100],
+  "portsAttributes": { "3100": { "label": "App", "onAutoForward": "notify" } }
+}

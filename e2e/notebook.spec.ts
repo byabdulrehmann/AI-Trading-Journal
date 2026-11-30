@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { dialog, expect, importCsv, loadSample, open, row, test } from "./helpers";
+import { dialog, expect, importCsv, open, row, test } from "./helpers";
 
 const body = (page: import("@playwright/test").Page) => page.getByLabel("Note body");
 const status = (page: import("@playwright/test").Page) => page.getByTestId("note-status");
@@ -194,12 +194,3 @@ test("download holds the note", async ({ page }) => {
   expect(readFileSync(await file.path(), "utf8")).toBe("# Keep this\n\nworth keeping\n");
 });
 
-test("sample notes show with sample data, labelled, and leave with it", async ({ page }) => {
-  await loadSample(page);
-  await open(page, "/notebook?includeSample=1");
-  await expect(page.getByTestId("folders")).toContainText("Sample notes");
-  await expect(page.getByTestId("note-list").getByText("Sample", { exact: true }).first()).toBeVisible();
-  expect((await (await page.request.get("/api/notes")).json()).notes).toEqual([]);
-  await page.request.delete("/api/data/sample");
-  expect((await (await page.request.get("/api/notes?includeSample=1")).json()).notes).toEqual([]);
-});

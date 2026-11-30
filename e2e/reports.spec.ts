@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, importCsv, loadSample, open, test, usd } from "./helpers";
+import { expect, importCsv, loadJournal, open, test, usd } from "./helpers";
 
 // By hand. Longs: +10, -5. Shorts: +20. Stops on all: risk 10 each.
 const SET = [
@@ -9,11 +9,11 @@ const SET = [
 ];
 
 const tab = (page: Page, name: string) => page.getByRole("radiogroup", { name: "Report" }).getByRole("radio", { name });
-const api = async (page: Page, query = "includeSample=1") => (await page.request.get(`/api/analytics?${query}`)).json();
+const api = async (page: Page, query = "") => (await page.request.get(`/api/analytics?${query}`)).json();
 
 test("every tab opens from the bar, stays in the URL, and shows its own report", async ({ page }) => {
-  await loadSample(page);
-  await open(page, "/analytics?includeSample=1");
+  await loadJournal(page);
+  await open(page, "/analytics");
   await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
   const expected: [string, string, RegExp][] = [
     ["Day and time", "When you trade", /tab=time/],
@@ -106,18 +106,18 @@ test("compare: groups are set by hand, sit on top of the filter bar, and clear",
   await expect(page.getByText("Both groups are the same until you narrow one.")).toBeVisible();
 });
 
-test("compare holds up with the sample journal: groups add up to the whole", async ({ page }) => {
-  await loadSample(page);
-  const [whole, long, short] = await Promise.all([api(page), api(page, "includeSample=1&side=long"), api(page, "includeSample=1&side=short")]);
+test("compare holds up with the test journal: groups add up to the whole", async ({ page }) => {
+  await loadJournal(page);
+  const [whole, long, short] = await Promise.all([api(page), api(page, "side=long"), api(page, "side=short")]);
   expect(long.metrics.closedTrades + short.metrics.closedTrades).toBe(whole.metrics.closedTrades);
   expect(Math.abs(long.metrics.netPnl + short.metrics.netPnl - whole.metrics.netPnl)).toBeLessThan(0.01);
-  await open(page, "/analytics?includeSample=1&tab=compare&a.side=long&b.side=short");
+  await open(page, "/analytics?tab=compare&a.side=long&b.side=short");
   await expect(page.getByTestId("compare-table").locator('[data-row="closedTrades"]')).toContainText(String(long.metrics.closedTrades));
   await expect(page.getByTestId("compare-table").locator('[data-row="closedTrades"]')).toContainText(String(short.metrics.closedTrades));
 });
 
 test("every breakdown in the API adds up to the closed trades it reports on", async ({ page }) => {
-  await loadSample(page);
+  await loadJournal(page);
   const a = await api(page);
   const total = a.metrics.closedTrades;
   const sum = (rows: { trades: number }[]) => rows.reduce((n, r) => n + r.trades, 0);

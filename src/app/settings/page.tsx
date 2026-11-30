@@ -2,15 +2,15 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import type { Facets } from "@/lib/client/analytics";
 import { api, fieldErrors } from "@/lib/client/api";
 import { useApp } from "@/lib/client/app-state";
-import { SESSION_LABELS, dateTime, fileSize, money } from "@/lib/client/format";
+import { SESSION_LABELS, dateTime, money } from "@/lib/client/format";
 import { useFetch } from "@/lib/client/use-fetch";
 import { COACHING_STYLES, type ActivityEvent, type SHARING_LEVELS } from "@/lib/domain/types";
 import { OP_LABELS, RULE_FIELDS, type RuleCondition, type RuleField } from "@/lib/domain/autotag";
-import { Badge, Button, Field, PageHeader, Segmented, Spinner, Toggle, cx, inputClass } from "@/components/ui";
+import { Badge, Button, Field, Notice, PageHeader, Segmented, Spinner, Toggle, cx, inputClass } from "@/components/ui";
 import { RecoveryCode } from "@/components/AuthFrame";
+import { BRAND } from "@/lib/brand";
 
 const SHARING: { value: (typeof SHARING_LEVELS)[number]; label: string; detail: string }[] = [
   { value: "metrics", label: "Metrics only", detail: "Totals, win rate, R statistics and pattern summaries. No individual trades." },
@@ -97,7 +97,7 @@ function Recovery() {
   };
 
   return (
-    <Section id="recovery" title="Recovery code" description="The way back in if you forget your password: Jarvis can't send email. Making a new code replaces the old one.">
+    <Section id="recovery" title="Recovery code" description={`The way back in if you forget your password: ${BRAND} can't send email. Making a new code replaces the old one.`}>
       {code ? (
         <div className="max-w-md">
           <RecoveryCode code={code} doneLabel="Done" onDone={() => (setCode(null), reload())} />
@@ -125,9 +125,9 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" description="Preferences, privacy and your data. Everything is stored in a local database on this computer." />
+      <PageHeader title="Settings" description="Preferences, privacy and your data." />
       <nav aria-label="Settings sections" className="mb-5 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-        {[["profile", "Profile"], ["defaults", "Trading defaults"], ["password", "Password"], ["recovery", "Recovery code"], ["sessions", "Signed-in browsers"], ["accounts", "Accounts"], ["autotags", "Auto-tags"], ["jarvis", "AI Coach"], ["free-ai-keys", "Free AI keys"], ["ai-key", "Anthropic key"], ["privacy", "Privacy"], ["data", "Your data"], ...(user?.isOwner ? [["backups", "Backups"], ["signups", "New accounts"], ["market-data", "Market data"], ["early-access", "Early access"]] : [])].map(([id, l]) => (
+        {[["profile", "Profile"], ["defaults", "Trading defaults"], ["password", "Password"], ["recovery", "Recovery code"], ["sessions", "Signed-in browsers"], ["accounts", "Accounts"], ["autotags", "Auto-tags"], ["jarvis", "AI Coach"], ["free-ai-keys", "Free AI keys"], ["ai-key", "Anthropic key"], ["privacy", "Privacy"], ["data", "Your data"], ...(user?.isAdmin ? [["signups", "New accounts"], ["market-data", "Market data"], ["coach-voice", "Coach voice"], ["early-access", "Early access"]] : [])].map(([id, l]) => (
           <a key={id} href={`#${id}`} className="py-1 text-ink-soft underline-offset-2 hover:text-ink hover:underline pointer-coarse:py-3">{l}</a>
         ))}
       </nav>
@@ -142,6 +142,7 @@ export default function SettingsPage() {
             <Segmented label="Theme" value={settings.theme} onChange={(theme) => void saveSettings({ theme })} options={[{ value: "system", label: "System" }, { value: "dark", label: "Dark" }, { value: "light", label: "Light" }]} />
           </div>
         </div>
+        <EmailStatus />
       </Section>
 
       <TradingDefaults />
@@ -170,13 +171,13 @@ export default function SettingsPage() {
       </Section>
 
       <FreeAiKeys />
-      <AiKey isOwner={!!user?.isOwner} />
+      <AiKey isAdmin={!!user?.isAdmin} />
       <Privacy />
       <DataControls />
-      {user?.isOwner && <Backups />}
-      {user?.isOwner && <Signups />}
-      {user?.isOwner && <FredKey />}
-      {user?.isOwner && <EarlyAccess />}
+      {user?.isAdmin && <Signups />}
+      {user?.isAdmin && <FredKey />}
+      {user?.isAdmin && <CoachVoice />}
+      {user?.isAdmin && <EarlyAccess />}
     </>
   );
 }
@@ -246,10 +247,10 @@ function TradingDefaults() {
   return (
     <Section id="defaults" title="Trading defaults" description="Days, calendars and reports follow the time zone you pick here.">
       <div className="grid max-w-md grid-cols-2 gap-4">
-        <Field label="Time zone" className="col-span-2" hint="Files with no zone of their own are still read in this computer's time.">
+        <Field label="Time zone" className="col-span-2" hint="Files with no zone of their own are read in this zone.">
           {(p) => (
             <select {...p} className={inputClass} value={settings.timeZone} onChange={(e) => void saveSettings({ timeZone: e.target.value })}>
-              <option value="">This computer&apos;s time zone</option>
+              <option value="" disabled>Not set (UTC)</option>
               {options.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
             </select>
           )}
@@ -299,7 +300,7 @@ function Accounts() {
         {accounts.filter((a) => a.source !== "backtest").map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
             <div className="min-w-0 flex-1 basis-48">
-              <p className="font-medium">{a.name} {a.isSample && <Badge tone="info">Sample</Badge>} {a.archived && <Badge>Archived</Badge>}</p>
+              <p className="font-medium">{a.name} {a.archived && <Badge>Archived</Badge>}</p>
               <p className="text-[12.5px] text-muted"><span className="num">{a.currency}</span>, starting <span className="num">{money(a.startingBalance, a.currency)}</span></p>
             </div>
             <StartingBalance id={a.id} name={a.name} currency={a.currency} value={a.startingBalance} />
@@ -336,7 +337,7 @@ function Privacy() {
   const j = settings.jarvis;
 
   return (
-    <Section id="privacy" title="Privacy" description="What the AI Coach can use, what is recorded, and what leaves this computer.">
+    <Section id="privacy" title="Privacy" description="What the AI Coach can use, what is recorded, and what is sent to an AI provider.">
       <div className="space-y-5">
         <section>
           <h3 className="text-[14px] font-medium">Sharing with external AI providers</h3>
@@ -359,7 +360,7 @@ function Privacy() {
             <div className="mt-3 bg-sunken p-3 text-[13px]">
               <p className="font-medium">
                 Right now, a message would go to {preview.provider}
-                {preview.external ? " and include:" : ". It runs locally; nothing is sent."}
+                {preview.external ? " and include:" : ". It runs in your browser; nothing is sent to a provider."}
               </p>
               {preview.external && (
                 <ul className="mt-1 list-disc pl-5 text-ink-soft">
@@ -381,7 +382,7 @@ function Privacy() {
               await saveSettings({ activityTracking: v });
               toast({ message: v ? "Activity recording is on. Nothing is sent anywhere." : "Activity recording paused." });
             }}
-            description="Off by default. When on, Jarvis keeps a local log of the actions below. The log stays on this computer: it isn't sent to the AI Coach or any provider."
+            description={`Off by default. When on, ${BRAND} keeps a log of the actions below in your account. It isn't sent to the AI Coach or any provider.`}
           />
         </section>
 
@@ -393,7 +394,7 @@ function Privacy() {
                 <li key={k}><code className="num text-[12px] text-muted">{k}</code>: {v}</li>
               ))}
             </ul>
-            <p className="mt-2 text-[13px] text-muted">Jarvis does not record page views, clicks, keystrokes, time on page, or chat content.</p>
+            <p className="mt-2 text-[13px] text-muted">{BRAND} does not record page views, clicks, keystrokes, time on page, or chat content.</p>
             <div className="mt-4 flex items-center justify-between gap-3">
               <h3 className="text-[14px] font-medium">Recorded events (<span className="num">{activity.events.length}</span>)</h3>
               <Button size="sm" variant="danger" disabled={!activity.events.length} onClick={async () => { await api("/api/activity", { method: "DELETE" }); await loadActivity(); }}>Delete log</Button>
@@ -418,27 +419,86 @@ function Privacy() {
   );
 }
 
+/** The sign-in email and whether it's confirmed; an unconfirmed one can ask for a fresh link. */
+function EmailStatus() {
+  const { user, toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  if (!user) return null;
+  const send = async () => {
+    setBusy(true);
+    try {
+      await api("/api/auth/verify-email/send", { method: "POST" });
+      toast({ message: `Link sent to ${user.email}. It works once and expires in 24 hours.` });
+    } catch (err) {
+      toast({ message: err instanceof Error ? err.message : "Couldn't send it.", tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13.5px]" data-testid="email-status">
+      <span className="text-ink-soft">Email</span>
+      <span className="min-w-0 break-all font-medium">{user.email}</span>
+      {user.emailVerified ? (
+        <Badge tone="profit">Confirmed</Badge>
+      ) : (
+        <>
+          <Badge tone="warn">Not confirmed</Badge>
+          <Button size="sm" variant="secondary" onClick={() => void send()} disabled={busy}>{busy ? "Sending" : "Send the link again"}</Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Closes the account for good. The password, not a typed word, because this can't be undone. */
+function DeleteAccount() {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const remove = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!confirm(`Delete your ${BRAND} account and everything in it? This can't be undone.`)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/api/auth/account", { method: "DELETE", json: { password } });
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload: this session no longer exists
+      window.location.assign("/home");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't delete the account.");
+      setBusy(false);
+    }
+  };
+  return (
+    <form onSubmit={remove} className="border-t border-line pt-4">
+      <h3 className="text-[14px] font-medium">Delete your account</h3>
+      <p className="mt-1 max-w-2xl text-[13px] text-muted">Permanently deletes everything above, then the account itself: you&apos;re signed out everywhere and this email can sign up again as a new account. Export first if you want a copy.</p>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
+        <Field label="Your password" error={error ?? undefined} className="sm:w-64">
+          {(p) => <input {...p} type="password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />}
+        </Field>
+        <Button type="submit" variant="danger" className="sm:mt-6" disabled={busy || !password}>{busy ? "Deleting" : "Delete my account"}</Button>
+      </div>
+    </form>
+  );
+}
+
 function DataControls() {
   const { refresh, toast } = useApp();
   const [confirmText, setConfirmText] = useState("");
-  const hasSample = useFetch<Facets>("/api/facets").data?.hasSample;
 
   return (
-    <Section id="data" title="Your data" description="Stored in a database file inside the app's data folder.">
+    <Section id="data" title="Your data" description="Everything in your journal, kept in your account.">
       <div className="space-y-5">
         <div className="flex flex-wrap items-center gap-3">
           <a href="/api/data" className="inline-flex h-9 items-center border border-line-strong px-3.5 text-sm font-medium transition-colors hover:bg-raised" download>
             Export everything (JSON)
           </a>
-          {hasSample ? (
-            <Button onClick={async () => { const r = await api<{ removed: number }>("/api/data/sample", { method: "DELETE" }); await refresh(); toast({ message: `Removed ${r.removed} sample trades.` }); }}>Remove sample data</Button>
-          ) : (
-            <Button onClick={async () => { const r = await api<{ added: number }>("/api/data/sample", { method: "POST" }); await refresh(); toast({ message: `Loaded ${r.added} sample trades.`, tone: "success" }); }}>Load sample data</Button>
-          )}
         </div>
         <div className="border-t border-line pt-4">
           <h3 className="text-[14px] font-medium">Delete all data</h3>
-          <p className="mt-1 max-w-2xl text-[13px] text-muted">Permanently removes trades, accounts, attachments, settings, AI Coach conversations, memories and the activity log. Your sign-in stays. Export first if you want a copy. Database backups made before keep their copy until they are deleted under Backups.</p>
+          <p className="mt-1 max-w-2xl text-[13px] text-muted">Permanently removes trades, accounts, attachments, settings, AI Coach conversations, memories and the activity log. Your sign-in stays. Export first if you want a copy.</p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <label htmlFor="confirm-delete" className="sr-only">Type DELETE to confirm</label>
             <input id="confirm-delete" className={cx(inputClass, "sm:w-56")} placeholder="Type DELETE to confirm" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} />
@@ -456,6 +516,7 @@ function DataControls() {
             </Button>
           </div>
         </div>
+        <DeleteAccount />
       </div>
     </Section>
   );
@@ -564,15 +625,6 @@ function AutoTags() {
   );
 }
 
-interface BackupFile {
-  name: string;
-  size: number;
-  createdAt: string;
-  kind: "manual" | "auto" | "migration";
-  encrypted: boolean;
-}
-const BACKUP_KIND = { manual: "Made by you", auto: "Automatic", migration: "Before an update" } as const;
-
 interface EarlyAccessRequest {
   id: number;
   name: string;
@@ -633,32 +685,32 @@ function KeyForm({ endpoint, provider, saved, label, hint, savedMessage, removeL
   );
 }
 
-/** Owner only: the install's FRED key, for the macro side of the Market page's scorecard. */
+/** Administrators only: the site's FRED key, for the macro side of the Market page's scorecard. */
 function FredKey() {
   const { data, reload } = useFetch<{ configured: boolean }>("/api/market/fred-key");
   return (
     <Section
       id="market-data"
       title="Market data"
-      description={<>A free FRED key from the St. Louis Fed adds interest rates, growth and jobs to the Market page&rsquo;s scorecard, for every account. Get one at fred.stlouisfed.org under My Account, API Keys. It&rsquo;s stored encrypted on this computer and only ever sent to FRED.</>}
+      description={<>A free FRED key from the St. Louis Fed adds interest rates, growth and jobs to the Market page&rsquo;s scorecard, for every account. Get one at fred.stlouisfed.org under My Account, API Keys. It&rsquo;s stored encrypted and only ever sent to FRED.</>}
     >
       {data && (
         <div className="space-y-4" data-testid="fred-key">
           <p className="text-[13.5px] text-ink-soft">FRED key: <span className="font-medium text-ink">{data.configured ? "saved" : "not set"}</span></p>
-          <KeyForm endpoint="/api/market/fred-key" saved={data.configured} label={["FRED API key", "Replace the key"]} hint="32 letters and digits. Jarvis checks it with FRED before saving." savedMessage="FRED key saved." removeLabel="Remove the key" removedMessage="FRED key removed." reload={reload} />
+          <KeyForm endpoint="/api/market/fred-key" saved={data.configured} label={["FRED API key", "Replace the key"]} hint={`32 letters and digits. ${BRAND} checks it with FRED before saving.`} savedMessage="FRED key saved." removeLabel="Remove the key" removedMessage="FRED key removed." reload={reload} />
         </div>
       )}
     </Section>
   );
 }
 
-/** This account's own Anthropic key, and for the owner whether accounts without one may use theirs. */
+/** This account's own Anthropic key, and for administrators whether accounts without one may use the site's. */
 const FREE_KEYS = [
   {
     id: "gemini",
     name: "Google Gemini",
     where: "Get one free at aistudio.google.com/apikey (a Google account, no card).",
-    data: "On Google's free tier, Google may use what Jarvis sends to improve its products, and people at Google may read it. Google also limits its free tier to developers and to people outside the EU, UK and Switzerland.",
+    data: `On Google's free tier, Google may use what ${BRAND} sends to improve its products, and people at Google may read it. Google also limits its free tier to developers and to people outside the EU, UK and Switzerland.`,
   },
   {
     id: "groq",
@@ -675,7 +727,7 @@ function FreeAiKeys() {
     <Section
       id="free-ai-keys"
       title="Free AI keys"
-      description="Your own free key from Google Gemini or Groq lets the AI Coach use a full-size model at no cost. Jarvis sends what's listed under Privacy to that company. Keys are stored encrypted and never shown again. Choose the model under AI Coach → Model."
+      description={`Your own free key from Google Gemini or Groq lets the AI Coach use a full-size model at no cost. ${BRAND} sends what's listed under Privacy to that company. Keys are stored encrypted and never shown again. Choose the model under AI Coach → Model.`}
     >
       {data && (
         <div className="space-y-6" data-testid="free-ai-keys">
@@ -690,7 +742,7 @@ function FreeAiKeys() {
                 provider={p.id}
                 saved={data.free[p.id]}
                 label={[`Your ${p.name} key`, `Replace your ${p.name} key`]}
-                hint={`Jarvis checks it with ${p.name} before saving.`}
+                hint={`${BRAND} checks it with ${p.name} before saving.`}
                 savedMessage={`${p.name} key saved.`}
                 removeLabel={`Remove my ${p.name} key`}
                 removedMessage={`${p.name} key removed.`}
@@ -704,12 +756,12 @@ function FreeAiKeys() {
   );
 }
 
-function AiKey({ isOwner }: { isOwner: boolean }) {
+function AiKey({ isAdmin }: { isAdmin: boolean }) {
   const { data, reload } = useFetch<{ ownKey: boolean; using: "own" | "owner" | "none"; ownerSharing: boolean; ownerHasKey: boolean }>("/api/jarvis/key");
-  const using = { own: "Your own key: you pay Anthropic for what you use.", owner: "The owner's key, shared with this account.", none: "No key: the AI Coach runs in demo mode." } as const;
+  const using = { own: "Your own key: you pay Anthropic for what you use.", owner: "The site's key, shared with this account.", none: "No Anthropic key: the AI Coach uses one of the free providers." } as const;
 
   return (
-    <Section id="ai-key" title="Anthropic key" description="The Anthropic key the AI Coach uses for this account. A saved key is stored encrypted on this computer and never shown again, not even to you.">
+    <Section id="ai-key" title="Anthropic key" description="The Anthropic key the AI Coach uses for this account. A saved key is stored encrypted and never shown again, not even to you.">
       {data && (
         <div className="space-y-4" data-testid="ai-key">
           <p className="text-[13.5px] text-ink-soft">Using now: <span className="font-medium text-ink">{using[data.using]}</span></p>
@@ -717,19 +769,19 @@ function AiKey({ isOwner }: { isOwner: boolean }) {
             endpoint="/api/jarvis/key"
             saved={data.ownKey}
             label={["Your Anthropic key", "Replace your key"]}
-            hint="Starts with sk-ant-. Jarvis checks it with Anthropic before saving."
+            hint={`Starts with sk-ant-. ${BRAND} checks it with Anthropic before saving.`}
             savedMessage="Key saved."
             removeLabel="Remove my key"
             removedMessage="Key removed."
             reload={reload}
             extra={(call, busy) =>
-              isOwner && (
+              isAdmin && (
                 <Toggle
-                  label="Share my key with accounts that have none"
+                  label="Share the site's key with accounts that have none"
                   checked={data.ownerSharing}
                   disabled={busy}
-                  onChange={(share) => void call({ method: "PATCH", json: { share } }, share ? "Your key is shared." : "Your key is no longer shared.")}
-                  description={data.ownerHasKey ? "Your key is ANTHROPIC_API_KEY on the server. Shared, it's capped at 30 messages a minute and 500 a day per account." : "ANTHROPIC_API_KEY isn't set on the server, so there's nothing to share yet."}
+                  onChange={(share) => void call({ method: "PATCH", json: { share } }, share ? "The site's key is shared." : "The site's key is no longer shared.")}
+                  description={data.ownerHasKey ? "The site's key is ANTHROPIC_API_KEY on the server; administrators always use it. Shared, it's capped at 30 messages a minute and 500 a day per account." : "ANTHROPIC_API_KEY isn't set on the server, so there's nothing to share yet."}
                 />
               )
             }
@@ -786,7 +838,98 @@ function Sessions() {
   );
 }
 
-/** Whether people who reach this computer can make their own account. Owner only. */
+/** Whether anyone can make an account. Administrators only. */
+interface VoiceStatus {
+  service: boolean;
+  available: boolean;
+  admin: { reference: { uploadedAt: string } | null; approvedAt: string | null } | null;
+}
+
+const PREVIEW = "Your win rate this month is fifty two percent, and your best trades came after a written plan. Let's look at the three losses together.";
+
+/**
+ * The coach's own voice, for administrators: one recording, a preview, then approval for every account. A cloned voice
+ * is a person's likeness, so the upload states consent, and only administrators hear it until it's approved.
+ */
+function CoachVoice() {
+  const { toast } = useApp();
+  const { data, reload } = useFetch<VoiceStatus>("/api/voice");
+  const [file, setFile] = useState<File | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (label: string, fn: () => Promise<unknown>, done?: string) => {
+    setBusy(label);
+    setError(null);
+    try {
+      await fn();
+      if (done) toast({ message: done });
+      reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That didn't work.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const upload = () =>
+    run("upload", async () => {
+      const form = new FormData();
+      form.append("file", file!);
+      form.append("consent", consent ? "yes" : "no");
+      await api("/api/voice/reference", { method: "PUT", body: form });
+      setFile(null);
+      setConsent(false);
+    }, "Recording saved. Play the preview before using it.");
+
+  const preview = () =>
+    run("preview", async () => {
+      const res = await fetch("/api/voice/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: PREVIEW }) });
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "The voice service didn't answer.");
+      const url = URL.createObjectURL(await res.blob());
+      const audio = new Audio(url);
+      audio.onended = () => URL.revokeObjectURL(url);
+      await audio.play();
+    });
+
+  const ref = data?.admin?.reference;
+  const approved = data?.admin?.approvedAt;
+  return (
+    <Section id="coach-voice" title="Coach voice" description="One recording gives the AI Coach a voice of its own when it reads replies aloud. Every account hears the same voice, and the chat says it's synthetic.">
+      {data && (
+        <div className="space-y-4" data-testid="coach-voice">
+          {!data.service && <Notice tone="info">The voice service isn&apos;t set up on this site (VOICE_SERVICE_URL), so replies are read with each browser&apos;s own voice. A recording can still be saved now.</Notice>}
+          <p className="text-[13.5px] text-ink-soft">
+            {ref ? <>Recording saved {dateTime(ref.uploadedAt)}. {approved ? <>In use for every account since {dateTime(approved)}.</> : "Only administrators hear it until you approve it."}</> : "No recording yet: replies are read with each browser's own voice."}
+          </p>
+          {ref && (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" disabled={!data.service || !!busy} onClick={() => void preview()}>{busy === "preview" ? "Making the preview" : "Play a preview"}</Button>
+              {approved
+                ? <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void run("approve", () => api("/api/voice/approve", { method: "POST", json: { approved: false } }), "Back to administrators only.")}>Stop using it for everyone</Button>
+                : <Button size="sm" variant="primary" disabled={!!busy} onClick={() => void run("approve", () => api("/api/voice/approve", { method: "POST", json: { approved: true } }), "Every account now hears this voice.")}>Use this voice for everyone</Button>}
+              <Button size="sm" variant="danger" disabled={!!busy} onClick={() => confirm("Delete the recording? Replies go back to each browser's own voice.") && void run("remove", () => api("/api/voice/reference", { method: "DELETE" }), "Recording deleted.")}>Delete the recording</Button>
+            </div>
+          )}
+          <div className="max-w-xl space-y-2 border-t border-line pt-4">
+            <h3 className="text-[14px] font-medium">{ref ? "Replace the recording" : "Add a recording"}</h3>
+            <p className="text-[13px] text-muted">30 seconds to a minute of one person speaking clearly, with no music or other voices. WAV, MP3, OGG, WebM or M4A, up to 10 MB. It&apos;s only ever sent to the voice service, and it can&apos;t be downloaded again.</p>
+            <label htmlFor="voice-file" className="sr-only">Recording</label>
+            <input id="voice-file" type="file" accept="audio/*" className={cx(inputClass, "py-1 file:mr-3 file:border-0 file:bg-raised file:px-2 file:py-1 file:text-ink")} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <label className="flex items-start gap-2 text-[13px] text-ink-soft">
+              <input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+              <span>This is my own voice, or the speaker has agreed in writing to it being used as the coach&apos;s voice for everyone who uses this site.</span>
+            </label>
+            <Button size="sm" disabled={!file || !consent || !!busy} onClick={() => void upload()}>{busy === "upload" ? "Saving" : "Save the recording"}</Button>
+          </div>
+          {error && <p role="alert" className="border-l-2 border-loss bg-loss-soft px-3 py-2 text-[13px]">{error}</p>}
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function Signups() {
   const { toast } = useApp();
   const { data, reload } = useFetch<{ open: boolean }>("/api/signups");
@@ -799,13 +942,13 @@ function Signups() {
     }
   };
   return (
-    <Section id="signups" title="New accounts" description="Each account is a separate private journal, and every account uses this computer's AI key.">
-      {data && <Toggle label="Allow new accounts" checked={data.open} onChange={(v) => void set(v)} description="When off, the sign-up page tells visitors to ask you. Existing accounts keep working." />}
+    <Section id="signups" title="New accounts" description="Each account is a separate private journal.">
+      {data && <Toggle label="Allow new accounts" checked={data.open} onChange={(v) => void set(v)} description="When off, the sign-up page says new accounts aren't open. Existing accounts keep working." />}
     </Section>
   );
 }
 
-/** Requests from the marketing site's form. Owner only, like backups: they belong to the installation, not a journal. */
+/** Requests from the marketing site's form. Administrators only: they belong to the site, not a journal. */
 function EarlyAccess() {
   const { toast } = useApp();
   const { data, error, reload } = useFetch<{ requests: EarlyAccessRequest[] }>("/api/early-access");
@@ -842,174 +985,3 @@ function EarlyAccess() {
   );
 }
 
-/** The password that encrypts every backup. Jarvis keeps no copy of it: without it, nobody can open them, the owner included. */
-function BackupPassword({ locked, onDone }: { locked: boolean; onDone: () => void }) {
-  const { toast } = useApp();
-  const [current, setCurrent] = useState("");
-  const [next, setNext] = useState("");
-  const [repeat, setRepeat] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(!locked);
-
-  const save = async (reset = false) => {
-    if (next !== repeat) return setError("These passwords don't match.");
-    if (reset && !confirm("Start over with a new backup password? Backups encrypted with the old one stay locked to it, and only the old password opens them.")) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api("/api/backups/password", { method: "PUT", json: { next, current: locked && !reset ? current : undefined, reset } });
-      setCurrent("");
-      setNext("");
-      setRepeat("");
-      setOpen(false);
-      toast({ message: locked ? "Backup password changed." : "Backups are now encrypted.", tone: "success" });
-      onDone();
-    } catch (err) {
-      setError(fieldErrors(err).next ?? (err instanceof Error ? err.message : "Couldn't save it."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="max-w-2xl" data-testid="backup-password">
-      {locked ? (
-        <p className="text-[13.5px] text-ink-soft">Backups are encrypted with your backup password. Jarvis keeps no copy of it: without it, nobody can open them, you included.</p>
-      ) : (
-        <p className="text-[13.5px] text-warn">Backups aren&apos;t encrypted yet: anyone with a copy of one can read every journal in it. Set a backup password to encrypt them, the ones already made included.</p>
-      )}
-      {locked && !open && <Button size="sm" variant="ghost" className="mt-2" onClick={() => setOpen(true)}>Change backup password</Button>}
-      {open && (
-        <form onSubmit={(e) => (e.preventDefault(), void save())} className="mt-3 grid gap-3 sm:grid-cols-[repeat(3,minmax(0,13rem))] sm:items-end">
-          {locked && (
-            <Field label="Current backup password">
-              {(p) => <input {...p} type="password" autoComplete="off" className={inputClass} value={current} onChange={(e) => setCurrent(e.target.value)} />}
-            </Field>
-          )}
-          <Field label="New backup password" hint="At least 10 characters.">
-            {(p) => <input {...p} type="password" autoComplete="new-password" minLength={10} className={inputClass} value={next} onChange={(e) => setNext(e.target.value)} required />}
-          </Field>
-          <Field label="Repeat it">
-            {(p) => <input {...p} type="password" autoComplete="new-password" className={inputClass} value={repeat} onChange={(e) => setRepeat(e.target.value)} required />}
-          </Field>
-          <div className="flex flex-wrap gap-2 sm:col-span-3">
-            <Button type="submit" disabled={busy}>{locked ? "Change it" : "Encrypt backups"}</Button>
-            {locked && <Button type="button" variant="ghost" disabled={busy} onClick={() => void save(true)}>Forgot it? Start over</Button>}
-          </div>
-        </form>
-      )}
-      {error && <p role="alert" className="mt-2 text-[13px] text-loss">{error}</p>}
-    </div>
-  );
-}
-
-/** An encrypted backup as a plain database file, for restoring on this computer. */
-function DecryptBackup({ backups }: { backups: BackupFile[] }) {
-  const [name, setName] = useState(backups[0].name);
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const download = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/backups/${encodeURIComponent(name)}/decrypt`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }) });
-      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't decrypt it.");
-      const url = URL.createObjectURL(await res.blob());
-      const a = Object.assign(document.createElement("a"), { href: url, download: name.replace(/\.sealed$/, "") });
-      a.click();
-      URL.revokeObjectURL(url);
-      setPassword("");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't decrypt it.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form onSubmit={download} className="grid max-w-2xl gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,13rem)_auto] sm:items-end" data-testid="decrypt-backup">
-      <Field label="Download a backup decrypted">
-        {(p) => (
-          <select {...p} className={inputClass} value={name} onChange={(e) => setName(e.target.value)}>
-            {backups.map((b) => <option key={b.name} value={b.name}>{dateTime(b.createdAt)}, {BACKUP_KIND[b.kind].toLowerCase()}</option>)}
-          </select>
-        )}
-      </Field>
-      <Field label="Backup password">
-        {(p) => <input {...p} type="password" autoComplete="off" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} required />}
-      </Field>
-      <Button type="submit" disabled={busy}>{busy ? "Decrypting" : "Download"}</Button>
-      {error && <p role="alert" className="text-[13px] text-loss sm:col-span-3">{error}</p>}
-    </form>
-  );
-}
-
-function Backups() {
-  const { toast } = useApp();
-  const { data, error, reload } = useFetch<{ backups: BackupFile[]; folder: string; locked: boolean }>("/api/backups");
-  const [busy, setBusy] = useState(false);
-  const encrypted = data?.backups.filter((b) => b.encrypted) ?? [];
-
-  const make = async () => {
-    setBusy(true);
-    try {
-      await api("/api/backups", { method: "POST" });
-      toast({ message: "Backup made.", tone: "success" });
-      reload();
-    } catch (err) {
-      toast({ message: err instanceof Error ? err.message : "Couldn't make the backup.", tone: "error" });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const remove = async (b: BackupFile) => {
-    if (!confirm(`Delete the backup from ${dateTime(b.createdAt)}? This can't be undone.`)) return;
-    try {
-      await api(`/api/backups/${encodeURIComponent(b.name)}`, { method: "DELETE" });
-      reload();
-    } catch (err) {
-      toast({ message: err instanceof Error ? err.message : "Couldn't delete it.", tone: "error" });
-    }
-  };
-
-  return (
-    <Section id="backups" title="Backups" description="Full copies of the database: every user's journal on this computer. Jarvis makes one a day while it runs and keeps the last seven. Stored MT5 passwords stay encrypted in them, and the key isn't in the file.">
-      <div className="space-y-4">
-        {data && <BackupPassword locked={data.locked} onDone={reload} />}
-        <Button variant="primary" disabled={busy} onClick={() => void make()}>{busy ? "Backing up…" : "Back up now"}</Button>
-        {error && !data && <p className="text-[13.5px] text-loss">{error}</p>}
-        {data && (data.backups.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13.5px]" data-testid="backups">
-              <thead className="text-left text-[12.5px] text-muted"><tr className="border-b border-line"><th scope="col" className="py-1.5 font-normal">Made</th><th scope="col" className="py-1.5 pl-3 font-normal">Kind</th><th scope="col" className="py-1.5 pl-3 text-right font-normal">Size</th><td /></tr></thead>
-              <tbody>
-                {data.backups.map((b) => (
-                  <tr key={b.name} className="border-b border-line">
-                    <td className="num py-1.5 whitespace-nowrap">{dateTime(b.createdAt)}</td>
-                    <td className="py-1.5 pl-3 text-ink-soft">{BACKUP_KIND[b.kind]}{b.encrypted ? <Badge className="ml-2">Encrypted</Badge> : <Badge tone="warn" className="ml-2">Not encrypted</Badge>}</td>
-                    <td className="num py-1.5 pl-3 text-right">{fileSize(b.size)}</td>
-                    <td className="py-1.5 pl-3 text-right whitespace-nowrap">
-                      <a href={`/api/backups/${encodeURIComponent(b.name)}`} download className="mr-1 inline-flex h-8 items-center px-3 text-[13px] text-ink-soft hover:bg-raised hover:text-ink">Download</a>
-                      <Button size="sm" variant="ghost" aria-label={`Delete the backup from ${dateTime(b.createdAt)}`} onClick={() => void remove(b)}>Delete</Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : <p className="text-[13.5px] text-muted">No backups yet.</p>)}
-        {encrypted.length > 0 && <DecryptBackup backups={encrypted} />}
-        {data && (
-          <div className="max-w-2xl text-[13px] text-muted">
-            <p className="font-medium text-ink-soft">To restore one</p>
-            <p className="mt-1">An encrypted backup first has to be turned back into a database file: download it decrypted above, or on another computer run <span className="num">node scripts/decrypt-backup.mjs</span> with the file. Then stop Jarvis and copy the backup over <span className="num">kestrel.db</span> in the data folder, one level above <span className="num break-all">{data.folder}</span>. Delete <span className="num">kestrel.db-wal</span> and <span className="num">kestrel.db-shm</span> beside it if they are there, then start Jarvis. Jarvis never restores by itself, so no click can replace your journal.</p>
-          </div>
-        )}
-      </div>
-    </Section>
-  );
-}

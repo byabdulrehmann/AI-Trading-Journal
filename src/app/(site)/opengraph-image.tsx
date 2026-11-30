@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
+import { BRAND } from "@/lib/brand";
 
-export const alt = "Jarvis, trading intelligence from your own record";
+export const alt = `${BRAND}, trading intelligence from your own record`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -18,7 +19,7 @@ export default function OpengraphImage() {
         <div style={{ display: "flex", flexDirection: "column", justifyContent: "flex-end", padding: 72, gap: 18 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
             <div style={{ width: 52, height: 52, borderRadius: 14, background: "#151821", display: "flex" }} />
-            <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: -1 }}>Jarvis</div>
+            <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: -1 }}>{BRAND}</div>
           </div>
           <div style={{ fontSize: 76, fontWeight: 700, letterSpacing: -3, lineHeight: 1, maxWidth: 760 }}>Your trades. Your intelligence. Your edge.</div>
           <div style={{ fontSize: 28, color: "#434a58" }}>A private trading journal with read-only MT5 sync.</div>

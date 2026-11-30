@@ -8,9 +8,10 @@ import { cx } from "@/components/ui";
 import { SAMPLE_NOTE, SCREENS, type ScreenKey } from "../parts";
 import { useReducedMotion } from "../scroll";
 import { useSound } from "../sound";
+import { BRAND } from "@/lib/brand";
 
 /*
- * The signature move. Thirty-one days of October 2026 from Jarvis's built-in sample journal, measured off the real
+ * The signature move. Thirty-one days of October 2026 from the illustrative journal in the screenshots, measured off the real
  * calendar screenshot (public/site/screens/calendar.webp, 1586 × 1138): column and row origins in pixels, so every
  * candle lands exactly on its day before the screenshot itself fades in.
  */
@@ -33,7 +34,7 @@ const BODY: Record<string, string> = { u: "var(--s-profit)", U: "var(--s-profit)
 
 const TILES: { key: ScreenKey; area: string; label: string }[] = [
   { key: "kpis", area: "kpi", label: "Net P&L, win rate, profit factor, day win rate, average win and loss" },
-  { key: "score", area: "score", label: "Jarvis Performance Score" },
+  { key: "score", area: "score", label: `${BRAND} Performance Score` },
   { key: "cumulative", area: "cum", label: "Equity curve, by day" },
   { key: "daily", area: "daily", label: "Daily P&L" },
   { key: "trades", area: "trades", label: "Trade history and open positions" },
@@ -154,7 +155,7 @@ export function Peak() {
           </div>
         </div>
         <p className="peak-legend s-wrap s-caption relative z-10 mt-4 text-center">
-          {SAMPLE_NOTE} Net P&amp;L, win rate, profit factor, average win and loss, daily P&amp;L, equity curve, the Jarvis Performance Score, open positions, the month and every trade.
+          {SAMPLE_NOTE} Net P&amp;L, win rate, profit factor, average win and loss, daily P&amp;L, equity curve, the {BRAND} Performance Score, open positions, the month and every trade.
         </p>
       </div>
     </section>

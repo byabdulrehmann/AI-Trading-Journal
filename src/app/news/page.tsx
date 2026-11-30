@@ -9,10 +9,11 @@ import { IMPACTS, IMPACT_LABELS, type EventData, type Impact } from "@/lib/domai
 import { zoneDateKey, zoneInstant } from "@/lib/domain/zone";
 import { Suspended } from "@/components/Suspended";
 import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, Notice, PageHeader, Segmented, Spinner, cx, inputClass } from "@/components/ui";
+import { BRAND } from "@/lib/brand";
 
 interface Event extends EventData {
   id: number;
-  source: "manual" | "csv" | "forexfactory";
+  source: "manual" | "csv" | "provider";
 }
 interface Rule {
   id: number;
@@ -36,7 +37,7 @@ export default function NewsPage() {
 function Calendar() {
   const { settings, toast } = useApp();
   const tz = settings?.timeZone || undefined;
-  const { data, error, reload } = useFetch<{ events: Event[]; feed: { reachable: boolean; checkedAt: string | null } }>("/api/events");
+  const { data, error, reload } = useFetch<{ events: Event[]; feed: { source: string | null; checkedAt: string | null; error: string | null } }>("/api/events");
   const rules = useFetch<{ rules: Rule[] }>("/api/tag-rules");
   const [show, setShow] = useState<"upcoming" | "past" | "all">("upcoming");
   const [impact, setImpact] = useState<"all" | "high">("all");
@@ -46,6 +47,7 @@ function Calendar() {
 
   const [today] = useState(() => zoneDateKey(Date.now(), tz));
   const all = data?.events ?? [];
+  const own = all.filter((e) => e.source !== "provider").length;
   const shown = all
     .filter((e) => (show === "all" ? true : show === "upcoming" ? zoneDateKey(e.at, tz) >= today : zoneDateKey(e.at, tz) < today))
     .filter((e) => impact === "all" || e.impact === "high")
@@ -76,7 +78,7 @@ function Calendar() {
     <div>
       <PageHeader
         title="Economic calendar"
-        description="This week's high-impact releases from Forex Factory, added automatically, plus any events you add by hand or import from a CSV."
+        description="Medium and high-impact releases for the major currencies, added automatically, plus any events you add by hand or import from a CSV."
         actions={<><Button onClick={() => setDialog("import")}>Import CSV</Button><Button variant="primary" onClick={() => setDialog("add")}>Add event</Button></>}
       />
       {data && all.length > 0 && rules.data && !hasNewsRule && (
@@ -86,11 +88,11 @@ function Calendar() {
           </Notice>
         </div>
       )}
-      {data?.feed.checkedAt && (
+      {data?.feed.source && (
         <p className="mb-4 text-[12.5px] text-muted" data-testid="feed-status">
-          {data.feed.reachable ? "High-impact events from " : "Couldn't reach "}
-          <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-ink">Forex Factory</a>
-          {data.feed.reachable ? `, checked ${timeOnly(data.feed.checkedAt)}. Jarvis checks again every hour.` : ". Showing the events already saved; Jarvis tries again in 15 minutes."}
+          {data.feed.error
+            ? `${data.feed.error} Showing the events already saved; ${BRAND} tries again within the hour.`
+            : `Releases from ${data.feed.source}${data.feed.checkedAt ? `, checked ${timeOnly(data.feed.checkedAt)}` : ""}. ${BRAND} checks again every hour.`}
         </p>
       )}
       <div className="mb-4 flex flex-wrap items-end gap-3">
@@ -135,12 +137,12 @@ function Calendar() {
                         <td className="py-1.5 pl-3">
                           <span className="num mr-2 text-ink-soft">{e.currency}</span>
                           {e.title} <Badge tone={impactTone(e.impact)} className="ml-1">{IMPACT_LABELS[e.impact]}</Badge>
-                          {e.source === "forexfactory" && <span className="ml-2 text-[12px] text-muted">Forex Factory</span>}
+                          {e.source === "provider" && <span className="ml-2 text-[12px] text-muted">{data?.feed.source}</span>}
                         </td>
                         <td className="num py-1.5 pl-3 text-right max-sm:hidden">{e.actual || "—"}</td>
                         <td className="num py-1.5 pl-3 text-right text-ink-soft max-sm:hidden">{e.forecast || "—"}</td>
                         <td className="num py-1.5 pl-3 text-right text-ink-soft max-sm:hidden">{e.previous || "—"}</td>
-                        <td className="py-1.5 pl-3 text-right"><Button size="sm" variant="ghost" aria-label={`Delete ${e.currency} ${e.title}`} onClick={() => void remove(e)}>Delete</Button></td>
+                        <td className="py-1.5 pl-3 text-right">{e.source !== "provider" && <Button size="sm" variant="ghost" aria-label={`Delete ${e.currency} ${e.title}`} onClick={() => void remove(e)}>Delete</Button>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -151,14 +153,14 @@ function Calendar() {
         </div>
       )}
 
-      {all.length > 0 && (
+      {own > 0 && (
         <div className="mt-8 border-t border-line pt-4">
-          <h2 className="text-[14px] font-medium">Clear the calendar</h2>
-          <p className="mt-1 text-[13px] text-muted">Deletes all {all.length} events. Tags already added to trades stay.</p>
+          <h2 className="text-[14px] font-medium">Clear your events</h2>
+          <p className="mt-1 text-[13px] text-muted">Deletes the {own} events you added or imported. The shared releases stay, and so do tags already added to trades.</p>
           <div className="mt-2 flex flex-col gap-2 sm:flex-row">
             <label htmlFor="confirm-clear" className="sr-only">Type DELETE to confirm</label>
             <input id="confirm-clear" className={cx(inputClass, "sm:w-56")} placeholder="Type DELETE to confirm" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} />
-            <Button variant="danger" disabled={confirmText !== "DELETE"} onClick={async () => { await api("/api/events", { method: "DELETE", json: { confirm: "DELETE" } }); setConfirmText(""); reload(); }}>Delete all events</Button>
+            <Button variant="danger" disabled={confirmText !== "DELETE"} onClick={async () => { await api("/api/events", { method: "DELETE", json: { confirm: "DELETE" } }); setConfirmText(""); reload(); }}>Delete your events</Button>
           </div>
         </div>
       )}
@@ -265,7 +267,7 @@ function ImportEvents({ open, onClose, onSaved }: { open: boolean; onClose: () =
   return (
     <Dialog open={open} onClose={close} title="Import events from a CSV" wide>
       <div className="flex flex-col gap-4">
-        <p className="text-[13.5px] text-ink-soft">The first row must name the columns. Jarvis needs a date, currency, event and impact column, and reads time, actual, forecast and previous when they are there. Dates like 2026-11-06, 11-06-2026 or 06/11/2026 work, with times like 13:30 or 8:30am.</p>
+        <p className="text-[13.5px] text-ink-soft">The first row must name the columns. {BRAND} needs a date, currency, event and impact column, and reads time, actual, forecast and previous when they are there. Dates like 2026-11-06, 11-06-2026 or 06/11/2026 work, with times like 13:30 or 8:30am.</p>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="File">
             {(p) => (
@@ -282,7 +284,7 @@ function ImportEvents({ open, onClose, onSaved }: { open: boolean; onClose: () =
           <Field label="Times in the file are in" hint="The zone the calendar was set to when you exported it.">
             {(p) => (
               <select {...p} className={inputClass} value={zone} onChange={(e) => { setZone(e.target.value); void read(csv, e.target.value, dayFirst); }}>
-                <option value="">This computer&apos;s time zone</option>
+                <option value="">Your device&apos;s time zone</option>
                 {zones().map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
               </select>
             )}

@@ -54,7 +54,6 @@ export type MissedInput = z.output<typeof MissedInput>;
 
 export interface MissedTrade extends MissedInput {
   id: number;
-  isSample: boolean;
   /** What it would have made in units of its risk. Null without both a stop and an exit. */
   r: number | null;
   createdAt: string;

@@ -17,7 +17,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/jarvis/memorie
   if (!id) return fail("Invalid memory id.", 404);
   const data = await body(req, Patch);
   if (data instanceof Response) return data;
-  const memory = updateMemory(user.id, id, data);
+  const memory = await updateMemory(user.id, id, data);
   return memory ? json({ memory }) : fail("Memory not found.", 404);
 }
 
@@ -25,6 +25,6 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/jarvis/memor
   const user = await requireUser();
   if (user instanceof Response) return user;
   const id = idParam((await ctx.params).id);
-  if (!id || !deleteMemory(user.id, id)) return fail("Memory not found.", 404);
+  if (!id || !await deleteMemory(user.id, id)) return fail("Memory not found.", 404);
   return json({ ok: true });
 }

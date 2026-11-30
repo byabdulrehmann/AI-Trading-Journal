@@ -13,6 +13,7 @@ import { zoneDateKey } from "@/lib/domain/zone";
 import { ChallengeAlerts } from "@/components/progress/ChallengeAlerts";
 import { Suspended } from "@/components/Suspended";
 import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, Notice, PageHeader, Segmented, Spinner, cx, inputClass } from "@/components/ui";
+import { BRAND } from "@/lib/brand";
 
 interface Challenge {
   id: number;
@@ -33,7 +34,6 @@ interface Challenge {
   resetZone: string;
   resetHour: number;
   archived: boolean;
-  isSample: boolean;
   result: ChallengeResult;
   floatingAt: string | null;
   excluded: number;
@@ -103,7 +103,6 @@ function Progress() {
   const search = useSearchParams();
   const router = useRouter();
   const tab = (TABS.find((t) => t.value === search.get("tab"))?.value ?? "challenges") as Tab;
-  const sample = search.get("includeSample") === "1";
   const go = (t: Tab) => {
     const q = new URLSearchParams(search);
     q.set("tab", t);
@@ -112,14 +111,14 @@ function Progress() {
   return (
     <div>
       <PageHeader title="Progress" description="Prop firm challenges and their rules, what they cost you, the habits behind your trading, and a review of each week or month." />
-      <ChallengeAlerts includeSample={sample} link={false} />
+      <ChallengeAlerts link={false} />
       <div className="mb-4">
         <Segmented label="Section" value={tab} onChange={go} options={[...TABS]} />
       </div>
-      {tab === "challenges" && <Challenges sample={sample} />}
-      {tab === "routine" && <RoutineAndGoals sample={sample} />}
+      {tab === "challenges" && <Challenges />}
+      {tab === "routine" && <RoutineAndGoals />}
       {tab === "spending" && <SpendingTab />}
-      {tab === "reviews" && <Reviews sample={sample} />}
+      {tab === "reviews" && <Reviews />}
     </div>
   );
 }
@@ -130,9 +129,9 @@ const stateTone = (s: RuleState) => ({ ok: "neutral", warn: "warn", breached: "l
 const stateWord = (s: RuleState) => ({ ok: "Within limit", warn: "Close to limit", breached: "Breached", met: "Met", pending: "Not yet" }[s]);
 const statusBadge = { active: { tone: "info", text: "In progress" }, passed: { tone: "profit", text: "Passed" }, failed: { tone: "loss", text: "Failed" }, expired: { tone: "warn", text: "Out of time" } } as const;
 
-function Challenges({ sample }: { sample: boolean }) {
+function Challenges() {
   const { toast } = useApp();
-  const { data, error, reload } = useFetch<{ challenges: Challenge[] }>(`/api/challenges${sample ? "?includeSample=1" : ""}`);
+  const { data, error, reload } = useFetch<{ challenges: Challenge[] }>("/api/challenges");
   const [editing, setEditing] = useState<Challenge | "new" | null>(null);
   const [showArchived, setShowArchived] = useState(false);
 
@@ -159,7 +158,7 @@ function Challenges({ sample }: { sample: boolean }) {
       {live.length === 0 && (
         <EmptyState
           title="No challenges yet"
-          body="Add a prop firm challenge or funded account: its account, size and rules. Jarvis checks every closed trade against them, counts open MT5 positions for today, and warns you before a limit breaks."
+          body={`Add a prop firm challenge or funded account: its account, size and rules. ${BRAND} checks every closed trade against them, counts open MT5 positions for today, and warns you before a limit breaks.`}
           action={<Button variant="primary" onClick={() => setEditing("new")}>New challenge</Button>}
         />
       )}
@@ -215,7 +214,7 @@ function ChallengeCard({ c, onEdit, onArchive, onDelete }: { c: Challenge; onEdi
       <CardHeader
         title={c.name}
         subtitle={<span>{[c.firm, c.accountName, `${money(c.accountSize, c.currency)} account`, `from ${dayLabel(c.startDate)}`].filter(Boolean).join(", ")}</span>}
-        action={<span className="flex items-center gap-2">{c.isSample && <Badge tone="info">Sample</Badge>}<Badge tone={badge.tone}>{badge.text}</Badge></span>}
+        action={<span className="flex items-center gap-2"><Badge tone={badge.tone}>{badge.text}</Badge></span>}
       />
       <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-[13.5px] sm:grid-cols-4">
         <div><dt className="text-[12.5px] text-muted">Balance</dt><dd className="num">{money(r.balance, c.currency)}</dd></div>
@@ -266,7 +265,7 @@ function ChallengeForm({ editing, onClose, onSaved }: { editing: Challenge | "ne
     const c = editing && editing !== "new" ? editing : null;
     const s = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
     return {
-      accountId: String(c?.accountId ?? choices.find((a) => !a.isSample)?.id ?? choices[0]?.id ?? ""),
+      accountId: String(c?.accountId ?? choices[0]?.id ?? ""),
       name: c?.name ?? "",
       firm: c?.firm ?? "",
       startDate: c?.startDate ?? zoneDateKey(Date.now(), settings?.timeZone || undefined),
@@ -328,7 +327,7 @@ function ChallengeForm({ editing, onClose, onSaved }: { editing: Challenge | "ne
         <Field label="Name" error={errors.name}>{(p) => <input {...p} data-autofocus className={inputClass} maxLength={60} value={form.name} placeholder="100k, phase 1" onChange={(e) => set("name", e.target.value)} />}</Field>
         <Field label="Firm" error={errors.firm} hint="Optional.">{(p) => <input {...p} className={inputClass} maxLength={60} value={form.firm} onChange={(e) => set("firm", e.target.value)} />}</Field>
         <Field label="Account" error={errors.accountId} hint="Its trades are the ones checked.">
-          {(p) => <select {...p} className={inputClass} value={form.accountId} onChange={(e) => set("accountId", e.target.value)}>{choices.map((a) => <option key={a.id} value={a.id}>{a.name}{a.isSample ? " (sample)" : ""}</option>)}</select>}
+          {(p) => <select {...p} className={inputClass} value={form.accountId} onChange={(e) => set("accountId", e.target.value)}>{choices.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}
         </Field>
         {money$("accountSize", "Account size")}
         <Field label="Starts" error={errors.startDate}>{(p) => <input {...p} type="date" className={cx(inputClass, "num")} value={form.startDate} onChange={(e) => set("startDate", e.target.value)} />}</Field>
@@ -358,8 +357,8 @@ function ChallengeForm({ editing, onClose, onSaved }: { editing: Challenge | "ne
 
 // ---------- routine, streaks and goals ----------
 
-function RoutineAndGoals({ sample }: { sample: boolean }) {
-  const overview = useFetch<Overview>(`/api/progress${sample ? "?includeSample=1" : ""}`);
+function RoutineAndGoals() {
+  const overview = useFetch<Overview>("/api/progress");
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Routine onChange={overview.reload} />
@@ -625,7 +624,6 @@ interface Review {
   from: string;
   to: string;
   currencies: { currency: string; facts: ReviewFacts }[];
-  hasSample: boolean;
   saved: { provider: string; model: string; text: string; shared: string[]; createdAt: string } | null;
   ai: { available: boolean; label: string; reason: string | null; external: boolean };
 }
@@ -633,11 +631,11 @@ interface Review {
 const MISTAKE_WORDS = (m: string) => m.replace(/_/g, " ");
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-function Reviews({ sample }: { sample: boolean }) {
+function Reviews() {
   const { settings, openTrade, toast } = useApp();
   const [period, setPeriod] = useState<"week" | "month">("week");
   const [date, setDate] = useState(() => zoneDateKey(Date.now(), settings?.timeZone || undefined));
-  const { data, error, reload } = useFetch<Review>(`/api/reviews?period=${period}&date=${date}${sample ? "&includeSample=1" : ""}`);
+  const { data, error, reload } = useFetch<Review>(`/api/reviews?period=${period}&date=${date}`);
   const [writing, setWriting] = useState(false);
   const title = data ? (period === "week" ? `Week of ${dayLabel(data.from)}` : new Date(`${data.from}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" })) : "";
   const anyTrades = data?.currencies.some((c) => c.facts.closedTrades > 0);
@@ -645,7 +643,7 @@ function Reviews({ sample }: { sample: boolean }) {
   const write = async () => {
     setWriting(true);
     try {
-      await api(`/api/reviews${sample ? "?includeSample=1" : ""}`, { method: "POST", json: { period, date } });
+      await api("/api/reviews", { method: "POST", json: { period, date } });
       reload();
     } catch (err) {
       toast({ message: toast$(err, "Couldn't write the review."), tone: "error" });
@@ -675,7 +673,7 @@ function Reviews({ sample }: { sample: boolean }) {
         <>
           {data.currencies.filter((c) => c.facts.closedTrades > 0 || c.facts.previous.closedTrades > 0).map(({ currency, facts: f }) => (
             <Card key={currency} data-testid="review">
-              <CardHeader title={data.currencies.length > 1 ? `In ${currency}` : "The numbers"} subtitle={data.hasSample ? "Includes sample trades." : "Counted from your closed trades. Nothing here is estimated."} />
+              <CardHeader title={data.currencies.length > 1 ? `In ${currency}` : "The numbers"} subtitle="Counted from your closed trades. Nothing here is estimated." />
               <dl className="grid grid-cols-2 gap-4 text-[13.5px] sm:grid-cols-4">
                 <div><dt className="text-[12.5px] text-muted">Net P&amp;L</dt><dd className={cx("num text-lg", toneOf(f.netPnl))} data-testid="review-net">{money(f.netPnl, currency, true)}</dd></div>
                 <div><dt className="text-[12.5px] text-muted">Trades</dt><dd className="num text-lg">{f.closedTrades}<span className="text-[13px] text-muted"> ({f.wins} won, {f.losses} lost)</span></dd></div>

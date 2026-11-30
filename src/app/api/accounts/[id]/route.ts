@@ -11,8 +11,8 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/accounts/[id]"
   if (!id) return fail("Invalid account id.", 404);
   const data = await patchBody(req, AccountUpdate);
   if (data instanceof Response) return data;
-  const account = updateAccount(user.id, id, data);
+  const account = await updateAccount(user.id, id, data);
   if (!account) return fail("Account not found.", 404);
-  recordActivity(user.id, "settings.changed", { setting: "accounts.update", fields: Object.keys(data) });
+  await recordActivity(user.id, "settings.changed", { setting: "accounts.update", fields: Object.keys(data) });
   return json({ account });
 }

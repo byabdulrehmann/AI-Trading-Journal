@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useStored } from "@/lib/client/use-stored";
-import { PUBLIC_PAGES, useApp } from "@/lib/client/app-state";
+import { isPublicPage, useApp } from "@/lib/client/app-state";
 import { pagePath } from "@/lib/site-paths";
 import { useFetch } from "@/lib/client/use-fetch";
 import type { Notification } from "@/app/api/notifications/route";
@@ -15,6 +15,7 @@ import { JarvisPanel } from "./jarvis/JarvisPanel";
 import { TradeDrawer } from "./journal/TradeDrawer";
 import { TradeFormDialog } from "./journal/TradeForm";
 import { Toasts } from "./Toasts";
+import { BRAND } from "@/lib/brand";
 
 interface NavItem {
   href: string | null;
@@ -97,7 +98,7 @@ const isActive = (href: string, pathname: string) => (href === "/" ? pathname ==
 
 export function pageTitle(pathname: string): string {
   for (const item of [DASHBOARD, ...SECTIONS.flatMap((x) => x.items)]) if (item.href && isActive(item.href, pathname)) return item.label;
-  return "Jarvis";
+  return `${BRAND}`;
 }
 
 export function Logo({ compact }: { compact?: boolean }) {
@@ -108,7 +109,7 @@ export function Logo({ compact }: { compact?: boolean }) {
         <path d="M6 16.5l4.5-5 3.5 3 6-7" stroke="var(--accent-ink)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         <circle cx="20" cy="7.5" r="1.6" fill="var(--accent-ink)" />
       </svg>
-      {!compact && <span className="text-[17px] font-semibold tracking-tight">Jarvis</span>}
+      {!compact && <span className="text-[17px] font-semibold tracking-tight">{BRAND}</span>}
     </span>
   );
 }
@@ -260,7 +261,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
   const [collapsed, toggle] = useCollapsed();
 
-  if (PUBLIC_PAGES.has(pathname)) {
+  if (isPublicPage(pathname)) {
     return (
       <>
         {children}
@@ -286,7 +287,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         aria-label="Primary"
       >
         <div className="relative flex h-[62px] shrink-0 items-center px-4 lg:navmin:justify-center lg:navmin:px-0">
-          <Link href="/" aria-label="Jarvis home" onClick={close} className="text-nav-ink">
+          <Link href="/" aria-label={`${BRAND} home`} onClick={close} className="text-nav-ink">
             <span className="lg:navmin:hidden"><Logo /></span>
             <span className="hidden lg:navmin:inline"><Logo compact /></span>
           </Link>

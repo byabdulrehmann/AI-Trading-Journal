@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -7,9 +7,16 @@ import { strToU8, unzipSync, zipSync, type Zippable } from "fflate";
 
 /** Real SQLite file, real zip bytes. Never touches data/. */
 const dir = mkdtempSync(path.join(tmpdir(), "jarvis-import-"));
-process.env.KESTREL_DB_PATH = path.join(dir, "test.db");
+process.env.APP_PGLITE_DIR = "memory://";
+process.env.APP_STORAGE_DIR = path.join(dir, "storage");
+/** The uploads folder of one storage area, as the disk store lays it out. */
+const stored = (area: string) => {
+  const d = path.join(dir, "storage", area);
+  mkdirSync(d, { recursive: true });
+  return d;
+};
 
-const { dataPath, db } = await import("../db");
+const { all, closeDb, one, run } = await import("../db");
 const { createUser } = await import("../auth");
 const J = await import("../repo/journal");
 const { ImportRequest, batchErrorsCsv, commitImport, previewImport } = await import("./service");
@@ -20,8 +27,8 @@ const { detectTable } = await import("@/lib/domain/import/adapters");
 const { MAX_DATA_ROWS, mapRows, parseCsvRows } = await import("@/lib/domain/csv");
 const { computePnl } = await import("@/lib/domain/trade-math");
 
-after(() => {
-  db().close();
+after(async () => {
+  await closeDb();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -72,6 +79,13 @@ const rejects = (fn: () => unknown, pattern: RegExp) =>
     return true;
   });
 
+const rejectsAsync = (fn: () => Promise<unknown>, pattern: RegExp) =>
+  assert.rejects(fn, (e: unknown) => {
+    assert.ok(e instanceof UploadError, `expected UploadError, got ${String(e)}`);
+    assert.match(e.message, pattern);
+    return true;
+  });
+
 const text = (s: string) => strToU8(s);
 const csvFile = (s: string, name = "t.csv") => ({ name, bytes: text(s) });
 const request = (accountId: number, over: Record<string, unknown> = {}) => ImportRequest.parse({ accountId, ...over });
@@ -105,15 +119,14 @@ let account: number;
 let otherAccount: number;
 
 before(async () => {
-  db();
   owner = ((await createUser("owner@example.test", "correct horse battery", "Owner")) as { id: number }).id;
   other = ((await createUser("other@example.test", "correct horse battery", "Other")) as { id: number }).id;
-  account = J.createAccount(owner, { name: "Main", broker: "", currency: "USD", startingBalance: 0 }).id;
-  otherAccount = J.createAccount(other, { name: "Theirs", broker: "", currency: "USD", startingBalance: 0 }).id;
+  account = (await J.createAccount(owner, { name: "Main", broker: "", currency: "USD", startingBalance: 0 })).id;
+  otherAccount = (await J.createAccount(other, { name: "Theirs", broker: "", currency: "USD", startingBalance: 0 })).id;
 });
 
-const freshAccount = (name: string) => J.createAccount(owner, { name, broker: "", currency: "USD", startingBalance: 0 }).id;
-const storedFiles = () => readdirSync(dataPath("imports"));
+const freshAccount = async (name: string) => (await J.createAccount(owner, { name, broker: "", currency: "USD", startingBalance: 0 })).id;
+const storedFiles = () => readdirSync(stored("imports"));
 
 // ---------- reading files ----------
 
@@ -237,12 +250,12 @@ describe("rejecting bad uploads", () => {
     rejects(() => readUpload("t.xlsx", zipSync({ ...unzipAll(xlsx({ S: [] })), "xl/worksheets/sheet1.xml": strToU8(hostile) })), /damaged/);
   });
 
-  test("too many rows: CSV, XLSX and the trade limit", () => {
+  test("too many rows: CSV, XLSX and the trade limit", async () => {
     const many = (n: number) => HEAD + "\n" + Array.from({ length: n }, () => row()).join("\n");
     rejects(() => readUpload("t.csv", text(many(MAX_DATA_ROWS + 200))), /too many rows/);
     const rows: XCell[][] = Array.from({ length: MAX_DATA_ROWS + 200 }, (_, i) => [i]);
     rejects(() => readUpload("t.xlsx", xlsx({ S: rows })), /too many rows/);
-    rejects(() => previewImport(owner, csvFile(many(MAX_DATA_ROWS + 1)), request(account)), /20,000/);
+    await rejectsAsync(() => previewImport(owner, csvFile(many(MAX_DATA_ROWS + 1)), request(account)), /20,000/);
   });
 
   test("a far-off column can't balloon memory", () => {
@@ -261,9 +274,9 @@ describe("text encodings and layout", () => {
     assert.equal(readUpload("t.csv", new Uint8Array(body)).rows.length, 2);
   });
 
-  test("semicolon files with decimal commas", () => {
+  test("semicolon files with decimal commas", async () => {
     const file = csvFile(`symbol;side;open time;close time;entry;exit;qty\nEURUSD;buy;2026-10-27 09:05;2026-10-27 10:40;1,0850;1,0900;1000`);
-    const p = previewImport(owner, file, request(account, { numberFormat: "comma" }));
+    const p = await previewImport(owner, file, request(account, { numberFormat: "comma" }));
     assert.equal(p.valid, 1);
     assert.equal(p.preview[0].trade?.entryPrice, 1.085);
   });
@@ -273,9 +286,9 @@ describe("text encodings and layout", () => {
     assert.deepEqual(rows.map((r) => r.line), [1, 3, 7]);
   });
 
-  test("a numeric XLSX cell isn't caught by the comma format", () => {
+  test("a numeric XLSX cell isn't caught by the comma format", async () => {
     const bytes = xlsx({ S: [HEAD.split(","), ["EURUSD", "buy", "2026-10-27 09:05", "2026-10-27 10:40", 1.085, 1.09, 1000]] });
-    const p = previewImport(owner, { name: "t.xlsx", bytes }, request(account, { numberFormat: "comma" }));
+    const p = await previewImport(owner, { name: "t.xlsx", bytes }, request(account, { numberFormat: "comma" }));
     assert.equal(p.preview[0].trade?.entryPrice, 1.085);
   });
 });
@@ -307,9 +320,9 @@ describe("adapters", () => {
     assert.equal(table.trailingRows, 5);
   });
 
-  test("MT5 end to end: costs, signs, stops at 0, totals line reported, profit agrees", () => {
-    const acct = freshAccount("MT5");
-    const p = previewImport(owner, csvFile(MT5_SAMPLE), request(acct, { contractSizes: { EURUSD: 100000, XAUUSD: 100 } }));
+  test("MT5 end to end: costs, signs, stops at 0, totals line reported, profit agrees", async () => {
+    const acct = await freshAccount("MT5");
+    const p = await previewImport(owner, csvFile(MT5_SAMPLE), request(acct, { contractSizes: { EURUSD: 100000, XAUUSD: 100 } }));
     assert.equal(p.adapter, "mt5-history");
     assert.deepEqual([p.total, p.valid, p.invalid, p.duplicates], [4, 3, 1, 0]);
     assert.match(p.errors[0].errors[0], /totals line/);
@@ -323,72 +336,72 @@ describe("adapters", () => {
     assert.equal(xau.trade?.stopPrice, null); // 0 means no stop, and must not fail a short.
     assert.equal(xau.trade?.swap, 1.2);
     assert.equal(p.feesMapped, true);
-    const { batch } = commitImport(owner, csvFile(MT5_SAMPLE), request(acct, { contractSizes: { EURUSD: 100000, XAUUSD: 100 } }));
-    const stored = J.listTrades(owner, { accountId: acct });
+    const { batch } = await commitImport(owner, csvFile(MT5_SAMPLE), request(acct, { contractSizes: { EURUSD: 100000, XAUUSD: 100 } }));
+    const stored = await J.listTrades(owner, { accountId: acct });
     assert.equal(stored.length, 3);
-    assert.deepEqual(new Set(db().prepare("SELECT source_key FROM trades WHERE import_batch = ?").all(batch).map((r) => (r as { source_key: string }).source_key)), new Set(["ticket:1001", "ticket:1002", "ticket:1003"]));
+    assert.deepEqual(new Set((await all("SELECT source_key FROM trades WHERE import_batch = ?", batch)).map((r) => (r as { source_key: string }).source_key)), new Set(["ticket:1001", "ticket:1002", "ticket:1003"]));
   });
 
-  test("a trailed stop past entry is left out and flagged, not an error", () => {
+  test("a trailed stop past entry is left out and flagged, not an error", async () => {
     const sample = MT5_SAMPLE.replace("1.08500,1.08400,,", "1.08500,1.08400,,").replace("buy,0.10,1.08120,1.07950", "buy,0.10,1.08120,1.08200");
-    const p = previewImport(owner, csvFile(sample), request(account, { contractSizes: { EURUSD: 100000, XAUUSD: 100 } }));
+    const p = await previewImport(owner, csvFile(sample), request(account, { contractSizes: { EURUSD: 100000, XAUUSD: 100 } }));
     assert.equal(p.preview[0].trade?.stopPrice, null);
     assert.match(p.preview[0].warnings?.[0] ?? "", /wrong side/);
   });
 
-  test("MT5 as a real XLSX", () => {
+  test("MT5 as a real XLSX", async () => {
     const rows: XCell[][] = parseCsvRows(MT5_SAMPLE).map((r) => r.cells.map((c) => (c !== "" && !Number.isNaN(Number(c)) ? Number(c) : c)));
-    const p = previewImport(owner, { name: "report.xlsx", bytes: xlsx({ Sheet1: rows }) }, request(account, { contractSizes: { EURUSD: 100000, XAUUSD: 100 } }));
+    const p = await previewImport(owner, { name: "report.xlsx", bytes: xlsx({ Sheet1: rows }) }, request(account, { contractSizes: { EURUSD: 100000, XAUUSD: 100 } }));
     assert.equal(p.format, "xlsx");
     assert.equal(p.adapter, "mt5-history");
     assert.equal(p.valid + p.invalid + p.duplicates, p.total);
     assert.equal(p.total, 4);
   });
 
-  test("cTrader-style headers, with a zone and a currency in them", () => {
+  test("cTrader-style headers, with a zone and a currency in them", async () => {
     const csv = "Position ID,Symbol,Direction,Opening Time (UTC+3),Closing Time (UTC+3),Entry Price,Closing Price,Closing Quantity,Commissions,Swap,Net USD\n77,EURUSD,Buy,2026-10-27 09:05,2026-10-27 10:40,1.08,1.09,1000,-1,0,9";
-    const p = previewImport(owner, csvFile(csv), request(account));
+    const p = await previewImport(owner, csvFile(csv), request(account));
     assert.equal(p.adapter, "ctrader");
     assert.equal(p.valid, 1);
     assert.equal(p.mismatches, 0);
   });
 
-  test("the user can override detection, and a poor match says so", () => {
-    const p = previewImport(owner, csvFile(MT5_SAMPLE), request(account, { adapter: "generic" }));
+  test("the user can override detection, and a poor match says so", async () => {
+    const p = await previewImport(owner, csvFile(MT5_SAMPLE), request(account, { adapter: "generic" }));
     assert.equal(p.adapter, "generic");
     assert.equal(p.adapterMatched, false);
-    const q = previewImport(owner, csvFile(`${HEAD}\n${row()}`), request(account, { adapter: "mt5-history" }));
+    const q = await previewImport(owner, csvFile(`${HEAD}\n${row()}`), request(account, { adapter: "mt5-history" }));
     assert.equal(q.adapterMatched, false);
   });
 
-  test("a generic file is generic", () => {
-    assert.equal(previewImport(owner, csvFile(`${HEAD}\n${row()}`), request(account)).adapter, "generic");
+  test("a generic file is generic", async () => {
+    assert.equal((await previewImport(owner, csvFile(`${HEAD}\n${row()}`), request(account))).adapter, "generic");
   });
 });
 
 describe("broker profit check", () => {
   const withProfit = (profit: string, over = {}) => previewImport(owner, csvFile(`${HEAD},profit\n${row()},${profit}`), request(account, over));
 
-  test("agreeing within 1% isn't flagged; the calculation is kept", () => {
-    const p = withProfit("10.05");
+  test("agreeing within 1% isn't flagged; the calculation is kept", async () => {
+    const p = await withProfit("10.05");
     assert.equal(p.mismatches, 0);
     assert.equal(computePnl(p.preview[0].trade!), 10);
   });
 
-  test("a wrong contract size is flagged, in the preview only", () => {
-    const p = withProfit("1000");
+  test("a wrong contract size is flagged, in the preview only", async () => {
+    const p = await withProfit("1000");
     assert.equal(p.mismatches, 1);
     assert.match(p.flagged[0].warnings?.[0] ?? "", /contract size/);
     assert.equal(p.valid, 1);
     assert.equal(computePnl(p.preview[0].trade!), 10);
   });
 
-  test("the right contract size clears the flag", () => {
-    assert.equal(withProfit("1000", { contractSizes: { EURUSD: 100 } }).mismatches, 0);
+  test("the right contract size clears the flag", async () => {
+    assert.equal((await withProfit("1000", { contractSizes: { EURUSD: 100 } })).mismatches, 0);
   });
 
-  test("an unreadable profit warns but keeps the row", () => {
-    const p = withProfit("abc");
+  test("an unreadable profit warns but keeps the row", async () => {
+    const p = await withProfit("abc");
     assert.equal(p.valid, 1);
     assert.equal(p.mismatches, 0);
     assert.match(p.flagged[0].warnings?.[0] ?? "", /wasn't compared/);
@@ -396,22 +409,22 @@ describe("broker profit check", () => {
 });
 
 describe("mapping choices", () => {
-  test("symbol and direction mapping", () => {
+  test("symbol and direction mapping", async () => {
     const csv = `${HEAD}\nEURUSD.M,achat,2026-10-27 09:05,2026-10-27 10:40,1.08,1.09,1`;
-    const before = previewImport(owner, csvFile(csv), request(account));
+    const before = await previewImport(owner, csvFile(csv), request(account));
     assert.equal(before.valid, 0);
     assert.deepEqual(before.unknownSides, ["achat"]);
-    const p = previewImport(owner, csvFile(csv), request(account, { symbolMap: { "EURUSD.M": "EURUSD" }, sideMap: { achat: "long" }, contractSizes: { "EURUSD.M": 100000 } }));
+    const p = await previewImport(owner, csvFile(csv), request(account, { symbolMap: { "EURUSD.M": "EURUSD" }, sideMap: { achat: "long" }, contractSizes: { "EURUSD.M": 100000 } }));
     assert.equal(p.preview[0].trade?.symbol, "EURUSD");
     assert.equal(p.preview[0].trade?.side, "long");
     assert.equal(p.preview[0].trade?.multiplier, 100000);
     assert.deepEqual(p.unknownSides, []);
   });
 
-  test("a contract size used before is offered again", () => {
-    const acct = freshAccount("Remember");
-    commitImport(owner, csvFile(`${HEAD}\n${row()}`), request(acct, { contractSizes: { EURUSD: 100000 } }));
-    const p = previewImport(owner, csvFile(`${HEAD}\n${row(1.1, 1.2)}`), request(acct));
+  test("a contract size used before is offered again", async () => {
+    const acct = await freshAccount("Remember");
+    await commitImport(owner, csvFile(`${HEAD}\n${row()}`), request(acct, { contractSizes: { EURUSD: 100000 } }));
+    const p = await previewImport(owner, csvFile(`${HEAD}\n${row(1.1, 1.2)}`), request(acct));
     assert.equal(p.preview[0].trade?.multiplier, 100000);
     assert.deepEqual(p.symbols, [{ symbol: "EURUSD", contractSize: 100000 }]);
   });
@@ -420,33 +433,33 @@ describe("mapping choices", () => {
 // ---------- wrong types and formulas in text ----------
 
 describe("wrong types and formula text", () => {
-  test("text in a number column and a number in a date column are invalid rows", () => {
+  test("text in a number column and a number in a date column are invalid rows", async () => {
     const bytes = xlsx({ S: [HEAD.split(","), ["EURUSD", "buy", 46322.5, null, "abc", null, 1000], ["EURUSD", "buy", "2026-10-27 09:05", null, 1.08, null, "#N/A"]] });
-    const p = previewImport(owner, { name: "t.xlsx", bytes }, request(account));
+    const p = await previewImport(owner, { name: "t.xlsx", bytes }, request(account));
     assert.equal(p.invalid, 2);
     assert.match(p.errors[0].errors.join(), /Open time "46322.5" isn't a date/);
     assert.match(p.errors[0].errors.join(), /Entry price "abc"/);
     assert.match(p.errors[1].errors.join(), /Size \/ quantity "#N\/A"/);
   });
 
-  test("a bare number in a CSV date column isn't read as a year", () => {
-    const p = previewImport(owner, csvFile(`symbol,side,open time,entry,qty\nEURUSD,buy,12,1.08,1`), request(account));
+  test("a bare number in a CSV date column isn't read as a year", async () => {
+    const p = await previewImport(owner, csvFile(`symbol,side,open time,entry,qty\nEURUSD,buy,12,1.08,1`), request(account));
     assert.equal(p.invalid, 1);
   });
 
-  test("formula-looking symbols are invalid; formula-looking notes stay literal text", () => {
+  test("formula-looking symbols are invalid; formula-looking notes stay literal text", async () => {
     const csv = `symbol,side,open time,close time,entry,exit,qty,notes\n=cmd|'/c calc'!A1,buy,2026-10-27 09:05,2026-10-27 10:40,1.08,1.09,1,hello\nEURUSD,buy,2026-10-27 09:05,2026-10-27 10:40,1.08,1.09,1,=1+1`;
-    const acct = freshAccount("Formula");
-    const r = commitImport(owner, csvFile(csv), request(acct));
+    const acct = await freshAccount("Formula");
+    const r = await commitImport(owner, csvFile(csv), request(acct));
     assert.equal(r.invalid, 1);
-    assert.equal(J.listTrades(owner, { accountId: acct })[0].notes, "=1+1");
+    assert.equal((await J.listTrades(owner, { accountId: acct }))[0].notes, "=1+1");
   });
 
-  test("the invalid-rows download defuses formulas", () => {
+  test("the invalid-rows download defuses formulas", async () => {
     const csv = `${HEAD}\n=HYPERLINK("http://evil"),buy,x,y,1,2,3`;
-    const acct = freshAccount("Defuse");
-    const r = commitImport(owner, csvFile(`${csv}\n${row()}`), request(acct));
-    const out = batchErrorsCsv(owner, r.batch)!;
+    const acct = await freshAccount("Defuse");
+    const r = await commitImport(owner, csvFile(`${csv}\n${row()}`), request(acct));
+    const out = (await batchErrorsCsv(owner, r.batch))!;
     assert.match(out, /^line,reason,row\r\n2,/);
     const rawCell = out.split("\r\n")[1];
     assert.ok(rawCell.includes(",'=HYPERLINK"), rawCell);
@@ -456,69 +469,69 @@ describe("wrong types and formula text", () => {
 // ---------- duplicates ----------
 
 describe("duplicates", () => {
-  test("re-importing a file finds every row; tickets give stable keys", () => {
-    const acct = freshAccount("Dup");
+  test("re-importing a file finds every row; tickets give stable keys", async () => {
+    const acct = await freshAccount("Dup");
     const file = csvFile(`ticket,${HEAD}\n9,${row()}\n10,${row(1.2, 1.3)}`);
-    const first = commitImport(owner, file, request(acct));
+    const first = await commitImport(owner, file, request(acct));
     assert.equal(first.imported, 2);
-    const again = previewImport(owner, file, request(acct));
+    const again = await previewImport(owner, file, request(acct));
     assert.deepEqual([again.total, again.valid, again.duplicates, again.invalid], [2, 0, 2, 0]);
     assert.deepEqual(again.duplicateLines, [2, 3]);
-    rejects(() => commitImport(owner, file, request(acct)), /No valid rows/);
+    await rejectsAsync(() => commitImport(owner, file, request(acct)), /No valid rows/);
   });
 
-  test("identical rows in one file are all kept, numbered, and all found on re-import", () => {
-    const acct = freshAccount("Occurrence");
+  test("identical rows in one file are all kept, numbered, and all found on re-import", async () => {
+    const acct = await freshAccount("Occurrence");
     const file = csvFile(`${HEAD}\n${row()}\n${row()}\n${row()}`);
-    const { imported, batch } = commitImport(owner, file, request(acct));
+    const { imported, batch } = await commitImport(owner, file, request(acct));
     assert.equal(imported, 3);
-    const keys = db().prepare("SELECT source_key FROM trades WHERE import_batch = ?").all(batch).map((r) => (r as { source_key: string }).source_key);
+    const keys = (await all("SELECT source_key FROM trades WHERE import_batch = ?", batch)).map((r) => (r as { source_key: string }).source_key);
     assert.equal(new Set(keys).size, 3);
-    assert.equal(previewImport(owner, file, request(acct)).duplicates, 3);
+    assert.equal((await previewImport(owner, file, request(acct))).duplicates, 3);
   });
 
-  test("a later file with one more identical fill adds only that fill", () => {
-    const acct = freshAccount("MoreFills");
-    commitImport(owner, csvFile(`${HEAD}\n${row()}`), request(acct));
-    const p = previewImport(owner, csvFile(`${HEAD}\n${row()}\n${row()}`), request(acct));
+  test("a later file with one more identical fill adds only that fill", async () => {
+    const acct = await freshAccount("MoreFills");
+    await commitImport(owner, csvFile(`${HEAD}\n${row()}`), request(acct));
+    const p = await previewImport(owner, csvFile(`${HEAD}\n${row()}\n${row()}`), request(acct));
     assert.deepEqual([p.valid, p.duplicates], [1, 1]);
   });
 
-  test("the same time alone is not a duplicate", () => {
-    const acct = freshAccount("SameTime");
-    commitImport(owner, csvFile(`${HEAD}\n${row(1.08, 1.09)}`), request(acct));
-    const p = previewImport(owner, csvFile(`${HEAD}\n${row(1.08, 1.1)}`), request(acct));
+  test("the same time alone is not a duplicate", async () => {
+    const acct = await freshAccount("SameTime");
+    await commitImport(owner, csvFile(`${HEAD}\n${row(1.08, 1.09)}`), request(acct));
+    const p = await previewImport(owner, csvFile(`${HEAD}\n${row(1.08, 1.1)}`), request(acct));
     assert.deepEqual([p.valid, p.duplicates], [1, 0]);
   });
 
-  test("a ticket repeated in a file is listed, not guessed at", () => {
-    const p = previewImport(owner, csvFile(`ticket,${HEAD}\n9,${row()}\n9,${row(1.2, 1.3)}`), request(freshAccount("Repeat")));
+  test("a ticket repeated in a file is listed, not guessed at", async () => {
+    const p = await previewImport(owner, csvFile(`ticket,${HEAD}\n9,${row()}\n9,${row(1.2, 1.3)}`), request(await freshAccount("Repeat")));
     assert.deepEqual([p.valid, p.invalid, p.duplicates], [1, 1, 0]);
     assert.match(p.errors[0].errors[0], /line 2/);
   });
 
-  test("duplicates are per account", () => {
-    const [a, b] = [freshAccount("A"), freshAccount("B")];
+  test("duplicates are per account", async () => {
+    const [a, b] = [await freshAccount("A"), await freshAccount("B")];
     const file = csvFile(`${HEAD}\n${row()}`);
-    commitImport(owner, file, request(a));
-    assert.equal(previewImport(owner, file, request(b)).valid, 1);
+    await commitImport(owner, file, request(a));
+    assert.equal((await previewImport(owner, file, request(b))).valid, 1);
   });
 
-  test("an undone batch can be imported again", () => {
-    const acct = freshAccount("Undo");
+  test("an undone batch can be imported again", async () => {
+    const acct = await freshAccount("Undo");
     const file = csvFile(`ticket,${HEAD}\n9,${row()}\n,${row()}`);
-    const { batch } = commitImport(owner, file, request(acct));
-    assert.equal(J.undoImport(owner, batch), 2);
-    assert.equal(J.listTrades(owner, { accountId: acct }).length, 0);
-    assert.equal(commitImport(owner, file, request(acct)).imported, 2);
+    const { batch } = await commitImport(owner, file, request(acct));
+    assert.equal(await J.undoImport(owner, batch), 2);
+    assert.equal((await J.listTrades(owner, { accountId: acct })).length, 0);
+    assert.equal((await commitImport(owner, file, request(acct))).imported, 2);
   });
 
-  test("a trade the user deleted counts as present, so re-import can't trip the unique index", () => {
-    const acct = freshAccount("Deleted");
+  test("a trade the user deleted counts as present, so re-import can't trip the unique index", async () => {
+    const acct = await freshAccount("Deleted");
     const file = csvFile(`${HEAD}\n${row()}`);
-    commitImport(owner, file, request(acct));
-    J.setTradesDeleted(owner, J.listTrades(owner, { accountId: acct }).map((t) => t.id), true);
-    const p = previewImport(owner, file, request(acct));
+    await commitImport(owner, file, request(acct));
+    await J.setTradesDeleted(owner, (await J.listTrades(owner, { accountId: acct })).map((t) => t.id), true);
+    const p = await previewImport(owner, file, request(acct));
     assert.deepEqual([p.valid, p.duplicates], [0, 1]);
   });
 });
@@ -526,25 +539,25 @@ describe("duplicates", () => {
 // ---------- commit ----------
 
 describe("commit", () => {
-  test("preview writes nothing", () => {
-    const acct = freshAccount("Preview");
+  test("preview writes nothing", async () => {
+    const acct = await freshAccount("Preview");
     const files = storedFiles().length;
-    const batches = J.listImports(owner).length;
-    previewImport(owner, csvFile(`${HEAD}\n${row()}`), request(acct));
-    assert.equal(J.listTrades(owner, { accountId: acct }).length, 0);
+    const batches = (await J.listImports(owner)).length;
+    await previewImport(owner, csvFile(`${HEAD}\n${row()}`), request(acct));
+    assert.equal((await J.listTrades(owner, { accountId: acct })).length, 0);
     assert.equal(storedFiles().length, files);
-    assert.equal(J.listImports(owner).length, batches);
+    assert.equal((await J.listImports(owner)).length, batches);
   });
 
-  test("counts add up, invalid rows are stored with line and reason, the original is kept with its hash", () => {
-    const acct = freshAccount("Counts");
+  test("counts add up, invalid rows are stored with line and reason, the original is kept with its hash", async () => {
+    const acct = await freshAccount("Counts");
     const content = `ticket,${HEAD}\n1,${row()}\n\n2,EURUSD,sideways,2026-10-27 09:05,2026-10-27 10:40,1.08,1.09,1\n3,${row(1.1, 1.2)}`;
-    commitImport(owner, csvFile(`ticket,${HEAD}\n1,${row()}`), request(acct));
-    const r = commitImport(owner, csvFile(content, "history.csv"), request(acct));
+    await commitImport(owner, csvFile(`ticket,${HEAD}\n1,${row()}`), request(acct));
+    const r = await commitImport(owner, csvFile(content, "history.csv"), request(acct));
     assert.deepEqual([r.total, r.imported, r.duplicates, r.invalid], [3, 1, 1, 1]);
     assert.equal(r.imported + r.duplicates + r.invalid, r.total);
     assert.equal(r.errors[0].line, 4); // The blank line counts, as it does when the file is opened.
-    const b = db().prepare("SELECT * FROM import_batches WHERE id = ?").get(r.batch) as Record<string, string | number>;
+    const b = (await one("SELECT * FROM import_batches WHERE id = ?", r.batch)) as Record<string, string | number>;
     assert.equal(b.filename, "history.csv");
     assert.equal(b.total_rows, 3);
     assert.equal(b.imported, 1);
@@ -552,23 +565,25 @@ describe("commit", () => {
     assert.equal(b.invalid, 1);
     assert.match(JSON.parse(b.errors as string)[0].errors[0], /sideways/);
     assert.match(b.stored_name as string, /^[0-9a-f-]{36}\.csv$/);
-    assert.equal(readFileSync(path.join(dataPath("imports"), b.stored_name as string), "utf8"), content);
+    assert.equal(readFileSync(path.join(stored("imports"), b.stored_name as string), "utf8"), content);
     assert.match(b.file_sha256 as string, /^[0-9a-f]{64}$/);
   });
 
-  test("a row failing inside the transaction rolls back every row, the batch and the stored file", () => {
-    const acct = freshAccount("Rollback");
-    db().exec(`CREATE TRIGGER boom BEFORE INSERT ON trades WHEN NEW.symbol = 'BOOM' BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+  test("a row failing inside the transaction rolls back every row, the batch and the stored file", async () => {
+    const acct = await freshAccount("Rollback");
+    await run(`CREATE FUNCTION boom() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.symbol = 'BOOM' THEN RAISE EXCEPTION 'boom'; END IF; RETURN NEW; END $$`);
+    await run("CREATE TRIGGER boom BEFORE INSERT ON trades FOR EACH ROW EXECUTE FUNCTION boom()");
     try {
       const files = storedFiles().length;
-      const batches = J.listImports(owner).length;
+      const batches = (await J.listImports(owner)).length;
       const file = csvFile(`${HEAD}\n${row()}\n${row(1.2, 1.3)}\nBOOM,buy,2026-10-27 09:05,2026-10-27 10:40,1,2,1`);
-      assert.throws(() => commitImport(owner, file, request(acct)), /boom/);
-      assert.equal(J.listTrades(owner, { accountId: acct }).length, 0);
-      assert.equal(J.listImports(owner).length, batches);
+      await assert.rejects(commitImport(owner, file, request(acct)), /boom/);
+      assert.equal((await J.listTrades(owner, { accountId: acct })).length, 0);
+      assert.equal((await J.listImports(owner)).length, batches);
       assert.equal(storedFiles().length, files);
     } finally {
-      db().exec("DROP TRIGGER boom");
+      await run("DROP TRIGGER boom ON trades");
+      await run("DROP FUNCTION boom()");
     }
   });
 });
@@ -578,25 +593,25 @@ describe("commit", () => {
 describe("user isolation", () => {
   const file = () => csvFile(`${HEAD}\n${row()}`);
 
-  test("another user's account can't be previewed or imported into", () => {
-    rejects(() => previewImport(owner, file(), request(otherAccount)), /doesn't exist/);
-    rejects(() => commitImport(owner, file(), request(otherAccount)), /doesn't exist/);
-    assert.equal(J.listTrades(other, { accountId: otherAccount }).length, 0);
+  test("another user's account can't be previewed or imported into", async () => {
+    await rejectsAsync(() => previewImport(owner, file(), request(otherAccount)), /doesn't exist/);
+    await rejectsAsync(() => commitImport(owner, file(), request(otherAccount)), /doesn't exist/);
+    assert.equal((await J.listTrades(other, { accountId: otherAccount })).length, 0);
   });
 
-  test("history, error downloads and undo stay with their owner", () => {
-    const acct = freshAccount("Mine");
-    const { batch } = commitImport(owner, csvFile(`${HEAD}\n${row()}\nbad`), request(acct));
-    assert.ok((J.listImports(owner) as { id: string }[]).some((b) => b.id === batch));
-    assert.ok(!(J.listImports(other) as { id: string }[]).some((b) => b.id === batch));
-    assert.equal(batchErrorsCsv(other, batch), null);
-    assert.ok(batchErrorsCsv(owner, batch));
-    assert.equal(J.undoImport(other, batch), 0);
-    assert.equal(J.listTrades(owner, { accountId: acct }).length, 1);
+  test("history, error downloads and undo stay with their owner", async () => {
+    const acct = await freshAccount("Mine");
+    const { batch } = await commitImport(owner, csvFile(`${HEAD}\n${row()}\nbad`), request(acct));
+    assert.ok((await J.listImports(owner) as { id: string }[]).some((b) => b.id === batch));
+    assert.ok(!(await J.listImports(other) as { id: string }[]).some((b) => b.id === batch));
+    assert.equal(await batchErrorsCsv(other, batch), null);
+    assert.ok(await batchErrorsCsv(owner, batch));
+    assert.equal(await J.undoImport(other, batch), 0);
+    assert.equal((await J.listTrades(owner, { accountId: acct })).length, 1);
   });
 
-  test("the same file for two users doesn't collide", () => {
-    const p = previewImport(other, file(), request(otherAccount));
+  test("the same file for two users doesn't collide", async () => {
+    const p = await previewImport(other, file(), request(otherAccount));
     assert.deepEqual([p.valid, p.duplicates], [1, 0]);
   });
 });

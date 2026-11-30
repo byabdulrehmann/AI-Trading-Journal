@@ -6,5 +6,5 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
   const user = await requireUser();
   if (user instanceof Response) return user;
   const id = idParam((await ctx.params).id);
-  return id && deleteTemplate(user.id, id) ? json({ ok: true }) : fail("Template not found.", 404);
+  return id && await deleteTemplate(user.id, id) ? json({ ok: true }) : fail("Template not found.", 404);
 }

@@ -12,7 +12,7 @@ export async function GET(req: Request, ctx: Ctx) {
   const user = await requireUser();
   if (user instanceof Response) return user;
   const id = idParam((await ctx.params).id);
-  const note = id ? getNote(user.id, id) : null;
+  const note = id ? await getNote(user.id, id) : null;
   if (!note) return missing();
   if (new URL(req.url).searchParams.get("format") === "markdown") {
     const name = (note.title || "note").replace(/[^\w -]+/g, "").trim().slice(0, 80) || "note";
@@ -28,8 +28,8 @@ export async function PATCH(req: Request, ctx: Ctx) {
   if (!id) return missing();
   const data = await patchBody(req, NotePatch);
   if (data instanceof Response) return data;
-  if (data.folderId && !folderBelongs(user.id, data.folderId)) return fail("Folder not found.", 404);
-  const note = updateNote(user.id, id, data);
+  if (data.folderId && !await folderBelongs(user.id, data.folderId)) return fail("Folder not found.", 404);
+  const note = await updateNote(user.id, id, data);
   return note ? json({ note }) : missing();
 }
 
@@ -41,8 +41,8 @@ export async function POST(req: Request, ctx: Ctx) {
   if (!id) return missing();
   const data = await body(req, Action);
   if (data instanceof Response) return data;
-  if (data.action === "undelete") return setNoteDeleted(user.id, id, false) ? json({ ok: true }) : missing();
-  const note = restoreVersion(user.id, id, data.versionId);
+  if (data.action === "undelete") return await setNoteDeleted(user.id, id, false) ? json({ ok: true }) : missing();
+  const note = await restoreVersion(user.id, id, data.versionId);
   return note ? json({ note }) : missing();
 }
 
@@ -50,5 +50,5 @@ export async function DELETE(_req: Request, ctx: Ctx) {
   const user = await requireUser();
   if (user instanceof Response) return user;
   const id = idParam((await ctx.params).id);
-  return id && setNoteDeleted(user.id, id, true) ? json({ ok: true }) : missing();
+  return id && await setNoteDeleted(user.id, id, true) ? json({ ok: true }) : missing();
 }

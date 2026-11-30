@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api, fieldErrors } from "@/lib/client/api";
 import { Button, Field, Notice, Spinner, inputClass } from "@/components/ui";
 import { AuthFrame, authLink } from "@/components/AuthFrame";
+import { BRAND } from "@/lib/brand";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -25,7 +26,7 @@ export default function LoginPage() {
         else if (!me.hasUsers) router.replace("/signup");
         else setReady(true);
       },
-      () => setFormError("Jarvis couldn't reach its database. Check that the server is running, then reload."),
+      () => setFormError(`${BRAND} couldn't load your account just now. Reload the page to try again.`),
     );
   }, [router]);
 
@@ -49,7 +50,7 @@ export default function LoginPage() {
   return (
     <AuthFrame
       title="Sign in"
-      intro="Your journal is stored on this computer and opens with your password."
+      intro="Sign in to open your journal."
       footer={
         ready && (
           <>
@@ -60,7 +61,7 @@ export default function LoginPage() {
       }
     >
       {!ready && !formError ? (
-        <Spinner label="Checking this installation" />
+        <Spinner label="One moment" />
       ) : (
         <form onSubmit={submit} noValidate className="space-y-3.5">
           <Field label="Email" error={errors.email}>

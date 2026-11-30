@@ -5,6 +5,7 @@ import { useApp } from "@/lib/client/app-state";
 import { dateOnly, duration, money, rFmt } from "@/lib/client/format";
 import type { Trade } from "@/lib/domain/types";
 import { Button, Dialog, Toggle } from "../ui";
+import { BRAND } from "@/lib/brand";
 
 interface Options {
   money: boolean;
@@ -78,7 +79,7 @@ function draw(canvas: HTMLCanvasElement, t: Trade, currency: string, o: Options)
   const setup = o.setup ? [t.strategy, t.setup].filter(Boolean).join(", ") : "";
   if (setup) ctx.fillText(fit(setup, W - 420), 72, 574);
   ctx.textAlign = "right";
-  ctx.fillText("Journaled in Jarvis", W - 72, 574);
+  ctx.fillText(`Journaled in ${BRAND}`, W - 72, 574);
   ctx.textAlign = "left";
 }
 
@@ -128,7 +129,7 @@ export function ShareCard({ trade, currency, open, onClose }: { trade: Trade; cu
           <Toggle label="Show entry and exit prices" checked={o.prices} onChange={(prices) => setO({ ...o, prices })} />
           <Toggle label="Show strategy and setup" checked={o.setup} onChange={(setup) => setO({ ...o, setup })} />
         </div>
-        <p className="text-[13px] text-muted">The picture is made in this browser. Jarvis doesn&apos;t upload it or make a link: it goes only where you save or paste it. Notes, account name and broker details are never on it.</p>
+        <p className="text-[13px] text-muted">The picture is made in this browser. {BRAND} doesn&apos;t upload it or make a link: it goes only where you save or paste it. Notes, account name and broker details are never on it.</p>
         <div className="flex flex-wrap justify-end gap-2">
           {canCopy && <Button onClick={() => void copy()}>Copy picture</Button>}
           <Button variant="primary" onClick={() => void save()}>Save picture</Button>

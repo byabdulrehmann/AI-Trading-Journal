@@ -8,6 +8,6 @@ export async function POST(req: Request) {
   if (user instanceof Response) return user;
   const data = await body(req, TemplateInput);
   if (data instanceof Response) return data;
-  if (templateNameTaken(user.id, data.name) || NOTE_TEMPLATES.some((t) => t.name.toLowerCase() === data.name.toLowerCase())) return fail("There's already a template with that name.", 422, [{ path: "name", message: "There's already a template with that name." }]);
-  return json({ id: createTemplate(user.id, data.name, data.body) }, 201);
+  if (await templateNameTaken(user.id, data.name) || NOTE_TEMPLATES.some((t) => t.name.toLowerCase() === data.name.toLowerCase())) return fail("There's already a template with that name.", 422, [{ path: "name", message: "There's already a template with that name." }]);
+  return json({ id: await createTemplate(user.id, data.name, data.body) }, 201);
 }

@@ -15,7 +15,7 @@ export async function GET() {
 }
 
 async function list(userId: number) {
-  const settings = getSettings(userId);
+  const settings = await getSettings(userId);
   const active = resolveActive(settings);
   const providers = await Promise.all(
     PROVIDERS.map(async (p) => {
@@ -47,7 +47,7 @@ export async function POST(req: Request) {
   if (data instanceof Response) return data;
   const result = await withAiKey(user.id, () => validateChoice(data.provider, data.model));
   if (!result.ok) return json(result, 422);
-  updateSettings(user.id, { jarvis: { provider: result.provider, model: result.model } });
-  recordActivity(user.id, "settings.changed", { settings: ["jarvis.provider", "jarvis.model"] });
+  await updateSettings(user.id, { jarvis: { provider: result.provider, model: result.model } });
+  await recordActivity(user.id, "settings.changed", { settings: ["jarvis.provider", "jarvis.model"] });
   return json(result);
 }

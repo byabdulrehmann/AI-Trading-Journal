@@ -1,7 +1,7 @@
 import "server-only";
 import { quarterOnQuarter, scoreMacro, type CurrencyMacro, type Observation } from "@/lib/domain/macro";
-import { db, getSetting, putSetting, transaction } from "../db";
-import { decrypt, encrypt } from "../mt5/crypto";
+import { all, claim, deleteSetting, getSetting, putSetting, run, tx } from "../db";
+import { decrypt, encrypt } from "../crypto";
 
 /**
  * Macro readings from FRED (St. Louis Fed). One key serves the whole install, set by the owner and stored
@@ -34,27 +34,27 @@ const DAY = 86_400_000;
 const REFRESH_AFTER = DAY;
 const RETRY_AFTER = 3_600_000;
 
-const g = globalThis as unknown as { __jarvisFred?: { lastAttempt: number; running: Promise<void> | null; error: string | null } };
-g.__jarvisFred ??= { lastAttempt: 0, running: null, error: null };
-const state = g.__jarvisFred;
+// The attempt and its error are shared by every server (claim, settings); only this server's own fetch in flight is here.
+const g = globalThis as unknown as { __appFredRun?: Promise<void> | null };
+const ERROR = "fred:error";
 
-export const hasFredKey = () => !!getSetting(KEY);
-function fredKey(): string | null {
-  const stored = getSetting(KEY);
+export const hasFredKey = async () => !!await getSetting(KEY);
+async function fredKey(): Promise<string | null> {
+  const stored = await getSetting(KEY);
   if (!stored) return null;
   try {
     return decrypt(stored);
   } catch {
-    return null; // The master key changed: the owner enters it again.
+    return null; // The encryption key changed: an administrator enters it again.
   }
 }
 /** A new key is fetched with on the next load, without waiting out an earlier failure. */
-export function saveFredKey(key: string | null) {
-  if (key) putSetting(KEY, encrypt(key));
-  else db().prepare("DELETE FROM settings WHERE key = ?").run(KEY);
-  db().prepare("DELETE FROM settings WHERE key = ?").run(FETCHED);
-  state.lastAttempt = 0;
-  state.error = null;
+export async function saveFredKey(key: string | null) {
+  if (key) await putSetting(KEY, encrypt(key));
+  else (await run("DELETE FROM settings WHERE key = ?", KEY));
+  await deleteSetting(FETCHED);
+  await deleteSetting("claim:fred");
+  await deleteSetting(ERROR);
 }
 
 export const FRED_KEY_SHAPE = /^[a-f0-9]{32}$/;
@@ -100,40 +100,39 @@ export async function checkFredKey(key: string): Promise<"ok" | "rejected" | "un
  * Never throws. A series that fails keeps its saved readings and is named in the notice; the rest still update.
  */
 export async function refreshFred(): Promise<void> {
-  const key = fredKey();
+  const key = await fredKey();
   if (!key) return;
-  const fetched = Number(getSetting(FETCHED) ?? 0);
+  const fetched = Number(await getSetting(FETCHED) ?? 0);
   if (Date.now() - fetched < REFRESH_AFTER) return;
-  if (state.running) return state.running;
-  if (Date.now() - state.lastAttempt < RETRY_AFTER) return;
-  state.lastAttempt = Date.now();
-  state.running = (async () => {
+  if (g.__appFredRun) return g.__appFredRun;
+  if (!(await claim("fred", RETRY_AFTER))) return;
+  g.__appFredRun = (async () => {
     try {
       const since = new Date(Date.now() - 2 * 365 * DAY).toISOString().slice(0, 10);
       const results = await Promise.allSettled(ALL.map((id) => observations(id, key, since)));
       const failed = results.flatMap((r, i) => (r.status === "rejected" ? [{ id: ALL[i], err: r.reason as unknown }] : []));
-      const conn = db();
-      const put = conn.prepare("INSERT INTO fred_observations (series_id, date, value) VALUES (?, ?, ?) ON CONFLICT (series_id, date) DO UPDATE SET value = excluded.value");
-      transaction(conn, () => {
-        results.forEach((r, i) => r.status === "fulfilled" && r.value.forEach((o) => put.run(ALL[i], o.date, o.value)));
+      const put = "INSERT INTO fred_observations (series_id, date, value) VALUES (?, ?, ?) ON CONFLICT (series_id, date) DO UPDATE SET value = excluded.value";
+      await tx(async () => {
+        for (const [i, r] of results.entries()) if (r.status === "fulfilled") for (const o of r.value) await run(put, ALL[i], o.date, o.value);
         // Some series in: done for today. None in: try again in an hour.
-        if (failed.length < ALL.length) putSetting(FETCHED, String(Date.now()));
+        if (failed.length < ALL.length) await putSetting(FETCHED, String(Date.now()));
       });
       const badKey = failed.find((f) => f.err instanceof FredError && f.err.badKey);
-      state.error = badKey
+      const error = badKey
         ? (badKey.err as FredError).message
         : failed.length === ALL.length
           ? failed[0].err instanceof Error && failed[0].err.name === "TimeoutError" ? "FRED didn't answer in time." : "Couldn't reach FRED."
           : failed.length
             ? `FRED didn't send ${failed.map((f) => f.id).join(", ")}.`
             : null;
+      await (error ? putSetting(ERROR, error) : deleteSetting(ERROR));
     } catch {
-      state.error = "Couldn't save the FRED readings.";
+      await putSetting(ERROR, "Couldn't save the FRED readings.").catch(() => {});
     } finally {
-      state.running = null;
+      g.__appFredRun = null;
     }
   })();
-  return state.running;
+  return g.__appFredRun;
 }
 
 export interface Macro {
@@ -143,8 +142,8 @@ export interface Macro {
 }
 
 /** The macro scores from the saved readings. Reads only the database. */
-export function macro(): Macro {
-  const rows = db().prepare("SELECT series_id, date, value FROM fred_observations ORDER BY date").all() as { series_id: string; date: string; value: number }[];
+export async function macro(): Promise<Macro> {
+  const rows = (await all("SELECT series_id, date, value FROM fred_observations ORDER BY date")) as { series_id: string; date: string; value: number }[];
   const bySeries = new Map<string, Observation[]>();
   for (const r of rows) {
     if (!bySeries.has(r.series_id)) bySeries.set(r.series_id, []);
@@ -154,5 +153,6 @@ export function macro(): Macro {
   const currencies = rows.length
     ? scoreMacro(MACRO_SERIES.map((s) => ({ key: s.key, rate: get(s.rate), growth: s.growthIsLevel ? quarterOnQuarter(get(s.growth)) : get(s.growth), unemployment: get(s.unemployment) })))
     : [];
-  return { configured: hasFredKey(), currencies, notice: state.error && hasFredKey() ? `${state.error} ${rows.length ? "Showing the readings saved before." : ""}`.trim() : null };
+  const error = await getSetting(ERROR);
+  return { configured: await hasFredKey(), currencies, notice: error && await hasFredKey() ? `${error} ${rows.length ? "Showing the readings saved before." : ""}`.trim() : null };
 }

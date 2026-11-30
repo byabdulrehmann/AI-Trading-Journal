@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { dec, toNumber, add } from "./decimal";
-import { classifySymbol, normalizeSymbol, parsePair, pipSize, pipsBetween, resolveFxRate } from "./instruments";
+import { classifySymbol, marketSymbol, normalizeSymbol, parsePair, pipSize, pipsBetween, resolveFxRate, standardContractSize } from "./instruments";
 import { computePosition } from "./position";
 import { computeStats } from "./stats";
 
@@ -123,5 +123,24 @@ describe("position edge cases", () => {
     assert.equal(computePosition({ ...base, fxRate: 1, exits: [] }).status, "open");
     assert.equal(computePosition({ ...base, fxRate: 1, exits: [{ price: 0.86, qty: 0.5 }] }).status, "partial");
     assert.equal(computePosition({ ...base, fxRate: 1 }).status, "closed");
+  });
+});
+
+describe("market names and standard lots", () => {
+  test("a broker's symbol maps to the plain pair a data provider knows, or to nothing", () => {
+    assert.equal(marketSymbol("EURUSD.m"), "EURUSD");
+    assert.equal(marketSymbol("xauusd+"), "XAUUSD");
+    assert.equal(marketSymbol("GOLD"), "XAUUSD");
+    assert.equal(marketSymbol("SILVER.r"), "XAGUSD");
+    assert.equal(marketSymbol("US100"), null);
+    assert.equal(marketSymbol("AAPL"), null);
+  });
+
+  test("a standard lot is 100,000 of a currency, 100 oz of gold, 5,000 of silver, and unknown otherwise", () => {
+    assert.equal(standardContractSize("EURUSD"), 100_000);
+    assert.equal(standardContractSize("GOLD"), 100);
+    assert.equal(standardContractSize("XAGUSD.m"), 5000);
+    assert.equal(standardContractSize("XPTUSD"), null);
+    assert.equal(standardContractSize("US100"), null);
   });
 });

@@ -114,13 +114,14 @@ export function JarvisChat({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
-        <span className="min-w-0 truncate text-[13px] text-ink-soft">{active ? <>{active.label}, <span className="num">{active.model}</span></> : "Checking model…"}</span>
-        {external === false && <span className="text-[12px] text-muted">Stays on this computer</span>}
+        <span className="min-w-0 truncate text-[13px] text-ink-soft">{active ? `${active.label}, ${active.model}` : "Checking model…"}</span>
+        {external === false && <span className="text-[12px] text-muted">Runs in your browser</span>}
         <div className="ml-auto flex items-center gap-3">
           {voice.canSpeak && (
             <button
               type="button"
               aria-pressed={aloud === "on"}
+              title={voice.ownVoice ? "Replies are read in the coach's synthetic voice" : "Replies are read with your browser's voice"}
               onClick={() => {
                 if (aloud === "on") hush();
                 setAloud(aloud === "on" ? "off" : "on");
@@ -138,7 +139,7 @@ export function JarvisChat({
       </div>
       {active?.fallbackReason && (
         <p className="border-b border-line bg-warn-soft px-4 py-2 text-[12.5px] text-ink">
-          Using demo mode: {active.fallbackReason}{" "}
+          Using the in-browser model instead: {active.fallbackReason}{" "}
           <Link href="/settings#jarvis" className="underline">
             Settings
           </Link>
@@ -157,7 +158,7 @@ export function JarvisChat({
               </ul>
             </>
           ) : (
-            <p>Demo mode makes no network calls. Replies are built from your records on this computer.</p>
+            <p>The in-browser model runs on this device. Nothing you write is sent to an AI provider.</p>
           )}
           <p className="mt-2">
             Sharing level: <span className="font-medium text-ink">{settings?.jarvis.sharing.replaceAll("_", " ")}</span>.{" "}
@@ -243,7 +244,8 @@ export function JarvisChat({
         </div>
         <p className="mt-1.5 text-[11.5px] text-muted">
           Reflective, educational only, not financial or psychological advice.
-          {voice.canListen && " Speaking uses your browser's speech service, which may send the audio to its maker to turn it into text."}
+          {voice.ownVoice && aloud === "on" && " The coach's voice is synthetic, made from a recording with the speaker's consent."}
+          {voice.canListen && " Speaking uses your browser's speech service: Chrome sends the audio to Google and Edge to Microsoft to turn it into text."}
         </p>
       </form>
     </div>
@@ -284,7 +286,7 @@ function MessageView({ m, compact }: { m: UiMessage; compact?: boolean }) {
       </div>
       {!m.streaming && m.content && m.provider !== "kestrel" && (
         <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[12px] text-muted">
-          {m.model && <span>{m.provider === "demo" ? "Demo mode" : m.model}</span>}
+          {m.model && <span className="break-all">{m.model}</span>}
           {settings?.jarvis.memoryEnabled && (
             <button type="button" className="whitespace-nowrap hover:text-ink" onClick={() => setRemembering((r) => !r)} aria-expanded={remembering}>
               Remember something from this

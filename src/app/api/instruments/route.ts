@@ -7,5 +7,5 @@ export async function GET(req: Request) {
   const user = await requireUser();
   if (user instanceof Response) return user;
   const accountId = idParam(new URL(req.url).searchParams.get("accountId") ?? "");
-  return accountId ? json({ instruments: listInstruments(user.id, accountId) }) : fail("Choose an account.", 400);
+  return accountId ? json({ instruments: await listInstruments(user.id, accountId) }) : fail("Choose an account.", 400);
 }

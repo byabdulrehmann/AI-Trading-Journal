@@ -6,13 +6,12 @@ test("the Market page shows the CFTC positioning scorecard, or says why it can't
   await expect(card.getByRole("heading", { name: "Speculator positioning" })).toBeVisible();
   // Real data from the CFTC: without a network the card says so instead of showing anything made up.
   await expect(card.getByText("EURUSD", { exact: true }).or(card.getByRole("note")).first()).toBeVisible({ timeout: 30_000 });
-  if (await card.getByText("EURUSD", { exact: true }).isVisible()) {
+  if (await card.getByText("EURUSD", { exact: true }).first().isVisible()) {
     await expect(card.getByRole("row", { name: /^EUR Euro/ })).toBeVisible();
     await expect(card.getByText(/positions as of/)).toBeVisible();
   }
-  // No MT5 account here: seasonality and trend say where their prices come from instead of showing anything.
-  await expect(card.getByText(/connected MT5 account/)).toBeVisible({ timeout: 30_000 });
-  await expect(card.getByRole("link", { name: "Accounts" })).toBeVisible();
+  // Seasonality and trend name where their daily prices come from; they're read in the background, and the page asks again.
+  await expect(card.getByText(/Seasonality and trend, from Test prices \(not real market data\)/)).toBeVisible({ timeout: 60_000 });
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/market.png`, fullPage: true });
 });
 
@@ -25,9 +24,9 @@ test("a malformed FRED key is refused before FRED is asked, the key never comes 
   await section.getByRole("button", { name: "Save key" }).click();
   await expect(section.getByRole("alert")).toHaveText("A FRED key is 32 letters and digits.");
   expect(JSON.stringify(await (await page.request.get("/api/market/fred-key")).json())).toBe('{"configured":false}');
-  // Owner only: the same requireOwner as the sign-up switch, whose refusal of other accounts security.spec.ts checks.
+  // Administrators only: the same requireAdmin as the sign-up switch, whose refusal of other accounts security.spec.ts checks.
   await open(page, "/market");
-  await expect(page.getByText("Only the owner of this Jarvis can add it.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Only an administrator can add it.")).toBeVisible({ timeout: 30_000 });
 });
 
 test("calendar releases against forecast score each currency, and an empty calendar says how to add them", async ({ page }) => {
@@ -52,4 +51,23 @@ test("calendar releases against forecast score each currency, and an empty calen
   await expect(card.getByText(/surprises/).first()).toBeVisible();
   if (process.env.SHOT_DIR) await table.screenshot({ path: `${process.env.SHOT_DIR}/surprises.png` });
   if (process.env.SHOT_DIR) await card.getByRole("list").screenshot({ path: `${process.env.SHOT_DIR}/pairs.png` });
+});
+
+test("instruments: gold first, a followed pair next, each with its last close, change, bias and source", async ({ page }) => {
+  await open(page, "/market");
+  const table = page.getByTestId("instruments");
+  // Daily closes are read in the background; the page asks again until they're in.
+  await expect(table.locator("tbody tr").first()).toBeVisible({ timeout: 60_000 });
+  await expect(table.getByText(/Daily closes from Test prices \(not real market data\)/)).toBeVisible();
+  const first = () => table.locator("tbody tr").nth(0).locator("td").first();
+  const second = () => table.locator("tbody tr").nth(1).locator("td").first();
+  await expect(first()).toContainText("XAUUSD");
+  await expect(table.locator("tbody tr").first().locator("td").nth(2)).toContainText(/%/);
+
+  await table.getByRole("button", { name: "Follow AUDJPY" }).click();
+  await expect(second()).toContainText("AUDJPY");
+  await expect(second()).toContainText("Following");
+  await expect(first()).toContainText("XAUUSD");
+  await table.getByRole("button", { name: "Unfollow AUDJPY" }).click();
+  await expect(second()).not.toContainText("AUDJPY");
 });

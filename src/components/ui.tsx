@@ -121,16 +121,6 @@ export function EmptyState({ title, body, action }: { title: string; body: React
   );
 }
 
-/** Shown wherever simulated data appears. Not dismissible on purpose. */
-export function DemoBanner({ children }: { children: React.ReactNode }) {
-  return (
-    <div role="note" className="mb-5 flex items-start gap-3 border-l-2 border-info bg-info-soft px-4 py-3 text-[13.5px] text-ink">
-      <Badge tone="info">Simulated</Badge>
-      <div className="min-w-0">{children}</div>
-    </div>
-  );
-}
-
 export function Field({
   label,
   error,

@@ -15,6 +15,7 @@ import type { Account, Trade } from "@/lib/domain/types";
 import { Tip, useScrub } from "@/components/charts";
 import { Dropdown, ICONS, Icon } from "@/components/Dropdown";
 import { Dialog, cx } from "@/components/ui";
+import { BRAND } from "@/lib/brand";
 
 export const panel = "rounded-panel border border-line bg-glass shadow-card";
 const LABEL = 10.5;
@@ -211,10 +212,10 @@ export function ScoreCard({ data }: { data: Analytics }) {
   const closed = data.moneyMetrics.closedTrades;
   const days = data.moneyMetrics.tradingDays;
   return (
-    <section className={cx(panel, "relative flex min-w-0 flex-col")} data-testid="score-card" aria-label="Jarvis Performance Score">
+    <section className={cx(panel, "relative flex min-w-0 flex-col")} data-testid="score-card" aria-label={`${BRAND} Performance Score`}>
       <header className="flex h-11 items-center gap-1.5 border-b border-line px-4">
-        <h2 className="text-[14px] font-semibold text-ink">Jarvis Performance Score</h2>
-        <InfoTip label="the Jarvis Performance Score" text={`Six axes, each scaled 0 to 100 from stated anchors, then a weighted mean. Needs ${s.needs.trades} closed trades over ${s.needs.days} days. Select an axis for its inputs. Full method: docs/performance-score.md.`} />
+        <h2 className="text-[14px] font-semibold text-ink">{BRAND} Performance Score</h2>
+        <InfoTip label={`the ${BRAND} Performance Score`} text={`Six axes, each scaled 0 to 100 from stated anchors, then a weighted mean. Needs ${s.needs.trades} closed trades over ${s.needs.days} days. Select an axis for its inputs. Full method: docs/performance-score.md.`} />
       </header>
       <div className="relative flex-1 px-2">
         <div ref={box}>

@@ -1,6 +1,6 @@
 import "server-only";
 import { RANGE_WEEKS, scoreAsset, scorePair, type AssetPositioning, type CotWeek, type PairPositioning } from "@/lib/domain/positioning";
-import { db, transaction } from "../db";
+import { all, claim, deleteSetting, getSetting, one, putSetting, run, tx } from "../db";
 import { macro as readMacro, type Macro } from "./fred";
 import { scoreSurprises, surpriseSince, type CurrencySurprise } from "@/lib/domain/surprise";
 import { listEvents } from "../news";
@@ -41,17 +41,17 @@ export interface Positioning {
   macro: Macro;
   /** From this user's economic calendar. */
   surprises: CurrencySurprise[];
-  /** Seasonality and trend from this user's MT5 daily bars. */
+  /** Prices, seasonality and trend from the market-data provider's daily closes. */
   prices: Prices;
   /** Set when the CFTC couldn't be reached; what's shown is the last report saved. */
   notice: string | null;
 }
 
-const g = globalThis as unknown as { __jarvisCot?: { lastAttempt: number; running: Promise<void> | null; error: string | null } };
-g.__jarvisCot ??= { lastAttempt: 0, running: null, error: null };
-const state = g.__jarvisCot;
+// The attempt and its error are shared by every server (claim, settings); only this server's own fetch in flight is here.
+const g = globalThis as unknown as { __appCotRun?: Promise<void> | null };
+const ERROR = "cot:error";
 
-const newest = () => (db().prepare("SELECT MAX(report_date) AS d FROM cot_reports").get() as { d: string | null }).d;
+const newest = async () => ((await one("SELECT MAX(report_date) AS d FROM cot_reports")) as { d: string | null }).d;
 
 const count = (v: unknown) => {
   const n = Number(v);
@@ -60,12 +60,11 @@ const count = (v: unknown) => {
 
 /** Fetches what's missing, at most once an hour. Never throws: a failure leaves the saved reports in place. */
 export async function refreshCot(): Promise<void> {
-  const last = newest();
+  const last = await newest();
   if (last && Date.now() - Date.parse(last) < STALE_AFTER) return;
-  if (state.running) return state.running;
-  if (Date.now() - state.lastAttempt < RETRY_AFTER) return;
-  state.lastAttempt = Date.now();
-  state.running = (async () => {
+  if (g.__appCotRun) return g.__appCotRun;
+  if (!(await claim("cot", RETRY_AFTER))) return;
+  g.__appCotRun = (async () => {
     try {
       const since = last ?? new Date(Date.now() - (RANGE_WEEKS + 2) * 7 * DAY).toISOString().slice(0, 10);
       const url = new URL(ENDPOINT);
@@ -77,32 +76,31 @@ export async function refreshCot(): Promise<void> {
       const rows: unknown = await res.json();
       if (!Array.isArray(rows)) throw new Error("The CFTC sent something unexpected.");
       const codes = new Set<string>(ASSETS.map((a) => a.code));
-      const conn = db();
-      const put = conn.prepare(`INSERT INTO cot_reports (code, report_date, long, short, open_interest) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT (code, report_date) DO UPDATE SET long = excluded.long, short = excluded.short, open_interest = excluded.open_interest`);
-      transaction(conn, () => {
+      const put = `INSERT INTO cot_reports (code, report_date, long, short, open_interest) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (code, report_date) DO UPDATE SET long = excluded.long, short = excluded.short, open_interest = excluded.open_interest`;
+      await tx(async () => {
         for (const r of rows as Record<string, unknown>[]) {
           const date = String(r.report_date_as_yyyy_mm_dd ?? "").slice(0, 10);
           const [long, short, oi] = [count(r.noncomm_positions_long_all), count(r.noncomm_positions_short_all), count(r.open_interest_all)];
           if (!codes.has(String(r.cftc_contract_market_code)) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || long === null || short === null || oi === null) continue;
-          put.run(String(r.cftc_contract_market_code), date, long, short, oi);
+          await run(put, String(r.cftc_contract_market_code), date, long, short, oi);
         }
       });
-      state.error = null;
+      await deleteSetting(ERROR);
     } catch (err) {
-      state.error = err instanceof Error && err.name !== "TimeoutError" ? err.message : "The CFTC didn't answer in time.";
+      await putSetting(ERROR, err instanceof Error && err.name !== "TimeoutError" ? err.message : "The CFTC didn't answer in time.").catch(() => {});
     } finally {
-      state.running = null;
+      g.__appCotRun = null;
     }
   })();
-  return state.running;
+  return g.__appCotRun;
 }
 
 const CURRENCIES = ["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD"];
 
 /** The scorecard from the saved reports and this user's calendar. Reads only the database. */
-export function positioning(userId: number): Positioning {
-  const rows = db().prepare("SELECT code, report_date, long, short, open_interest FROM cot_reports ORDER BY report_date").all() as {
+export async function positioning(userId: number): Promise<Positioning> {
+  const rows = (await all("SELECT code, report_date, long, short, open_interest FROM cot_reports ORDER BY report_date")) as {
     code: string; report_date: string; long: number; short: number; open_interest: number;
   }[];
   const byCode = new Map<string, CotWeek[]>();
@@ -112,13 +110,12 @@ export function positioning(userId: number): Positioning {
   }
   const assets = ASSETS.map((a) => scoreAsset(a.key, a.name, byCode.get(a.code) ?? [])).filter((a): a is AssetPositioning => a !== null);
   const find = (k: string) => assets.find((a) => a.key === k);
-  const macro = readMacro();
+  const macro = await readMacro();
   const macroOf = (k: string) => macro.currencies.find((c) => c.key === k)?.score ?? null;
   const now = Date.now();
-  const surprises = scoreSurprises(listEvents(userId, new Date(surpriseSince(now)).toISOString()), CURRENCIES, now);
+  const surprises = scoreSurprises(await listEvents(userId, new Date(surpriseSince(now)).toISOString()), CURRENCIES, now);
   const surpriseOf = (k: string) => surprises.find((c) => c.key === k)?.score ?? null;
-  const prices = readPrices(userId);
-  prices.pairs.sort((a, b) => PAIRS.indexOf(a.symbol) - PAIRS.indexOf(b.symbol));
+  const prices = readPrices(PAIRS);
   const pricesOf = (p: string) => {
     const found = prices.pairs.find((x) => x.symbol === p);
     return { seasonal: found?.seasonality?.score ?? null, trend: found?.trend.score ?? null };
@@ -128,6 +125,7 @@ export function positioning(userId: number): Positioning {
     const quote = find(p.slice(3));
     return base && quote ? [scorePair(base, quote, [macroOf(base.key), macroOf(quote.key)], [surpriseOf(base.key), surpriseOf(quote.key)], pricesOf(p))] : [];
   });
+  const error = await getSetting(ERROR);
   const asOf = assets.reduce<string | null>((d, a) => (d && d > a.date ? d : a.date), null);
   return {
     asOf,
@@ -136,6 +134,6 @@ export function positioning(userId: number): Positioning {
     macro,
     surprises,
     prices,
-    notice: state.error ? `${state.error} ${asOf ? `Showing the report as of ${asOf}.` : "No report is saved yet."}` : null,
+    notice: error ? `${error} ${asOf ? `Showing the report as of ${asOf}.` : "No report is saved yet."}` : null,
   };
 }

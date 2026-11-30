@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { api } from "@/lib/client/api";
 import type { Analytics } from "@/lib/client/analytics";
 import { useApp } from "@/lib/client/app-state";
 import { useUrlFilters } from "@/lib/client/filters";
@@ -58,28 +57,18 @@ interface Live {
 const smallLink = "inline-flex h-8 items-center rounded-control border border-line bg-surface px-3 text-[13px] hover:bg-raised";
 
 function StatusRow({ live, filters, editing, setEditing, today, dayHref }: { live: Live | undefined; filters: ReturnType<typeof useUrlFilters>; editing: boolean; setEditing: (v: boolean) => void; today: string; dayHref: (k: string) => string }) {
-  const { toast, refresh } = useApp();
-  const [busy, setBusy] = useState(false);
   const accountId = Number(filters.get("accountId")) || null;
+  // MT5 accounts report by themselves every minute through the connector, so there's nothing to start from here.
   const targets = (live?.connections ?? []).filter((c) => !accountId || c.accountId === accountId);
-  const resync = async () => {
-    setBusy(true);
-    const results = await Promise.allSettled(targets.map((c) => api("/api/mt5/sync", { method: "POST", json: { accountId: c.accountId } })));
-    setBusy(false);
-    const failed = results.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
-    if (failed.length) toast({ message: `Resync failed: ${failed[0].reason instanceof Error ? failed[0].reason.message : "MT5 didn't answer."}`, tone: "error" });
-    else toast({ message: `Synced ${targets.length} MT5 ${targets.length === 1 ? "account" : "accounts"}.`, tone: "success" });
-    await refresh();
-  };
   const last = [live?.lastImport?.at, live?.lastSync].filter(Boolean).sort().at(-1) as string | undefined;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="status-row">
       <p className="text-[12.5px] text-ink-soft">
         <span className="font-semibold text-ink">Last import:</span>{" "}
         <span data-testid="last-import">{live === undefined ? "…" : last ? dateTime(last) : "never"}</span>
-        {live?.lastSync && last === live.lastSync && <span className="text-muted"> (MT5 sync)</span>}{" "}
+        {live?.lastSync && last === live.lastSync && <span className="text-muted"> (MT5 connector)</span>}{" "}
         {targets.length > 0 ? (
-          <button type="button" onClick={() => void resync()} disabled={busy} className="ml-1 text-accent italic underline underline-offset-2 hover:text-accent/80 disabled:opacity-60">{busy ? "Syncing…" : "Resync"}</button>
+          <Link href="/accounts" className="ml-1 text-accent italic underline underline-offset-2">MT5 accounts</Link>
         ) : (
           <Link href="/journal?import=1" className="ml-1 text-accent italic underline underline-offset-2">Import trades</Link>
         )}
@@ -98,7 +87,7 @@ function StatusRow({ live, filters, editing, setEditing, today, dayHref }: { liv
 }
 
 function Dashboard() {
-  const { settings, saveSettings, editTrade, openTrade, askJarvis, refresh, toast, accounts } = useApp();
+  const { settings, saveSettings, editTrade, openTrade, askJarvis, accounts } = useApp();
   const filters = useUrlFilters();
   const search = useSearchParams().toString();
   const [editing, setEditing] = useState(false);
@@ -116,22 +105,14 @@ function Dashboard() {
     return `/day?${next}`;
   };
 
-  const loadSample = async () => {
-    const res = await api<{ added: number }>("/api/data/sample", { method: "POST" });
-    filters.set({ includeSample: "1" });
-    await refresh();
-    toast({ message: res.added ? `Loaded ${res.added} sample trades. Remove them any time in Settings.` : "Sample data is already loaded.", tone: "success" });
-  };
-
   if (error && !data) return <EmptyState title="Couldn't load your dashboard" body={error} action={<Button onClick={reload}>Try again</Button>} />;
   if (!data) return <DashboardSkeleton />;
 
   const m = data.metrics;
   const none = m.totalTrades === 0;
   const patterns = settings?.jarvis.behaviouralInsights ? data.patterns.filter((p) => !settings.dismissedPatterns.includes(p.id)).slice(0, 2) : [];
-  const pendingLink = `/journal?outcome=pending${filters.get("includeSample") ? "&includeSample=1" : ""}`;
-  // A sample-only journal still counts as started: the filters offer to show it.
-  const fresh = none && !filters.active && !data.sampleHidden;
+  const pendingLink = "/journal?outcome=pending";
+  const fresh = none && !filters.active;
   const positions = live.data?.positions.filter((p) => !p.currency || p.currency === data.currency || filters.get("accountId")) ?? null;
   const otherCurrency = (live.data?.positions.length ?? 0) - (positions?.length ?? 0);
 
@@ -140,33 +121,20 @@ function Dashboard() {
       <h1 className="sr-only">Dashboard</h1>
       <TopControls filters={filters} currency={data.currency} currencies={data.currencies} unitNote={data.unitNote} />
       <StatusRow live={live.data} filters={filters} editing={editing} setEditing={setEditing} today={today} dayHref={dayHref} />
-      <ChallengeAlerts includeSample={filters.get("includeSample") === "1"} />
+      <ChallengeAlerts />
       {data.unitNote && <p role="note" className="mb-3 text-[13px] text-muted" data-testid="unit-note">{data.unitNote}</p>}
-      {data.sampleHidden && (
-        <p role="note" className="mb-3 flex flex-wrap items-center gap-x-3 text-[13px] text-muted">
-          Sample trades are hidden, so what you see here is only your own record.
-          <button type="button" className="text-accent underline underline-offset-2" onClick={() => filters.set({ includeSample: "1" })}>Include sample data</button>
-        </p>
-      )}
-      {filters.get("includeSample") === "1" && (
-        <p role="note" className="mb-3 flex flex-wrap items-center gap-x-3 text-[13px] text-info">
-          These figures include made-up sample trades. They aren&apos;t real results.
-          <button type="button" className="underline underline-offset-2" onClick={() => filters.set({ includeSample: null })}>Hide sample data</button>
-        </p>
-      )}
 
       {none && filters.active && <EmptyState title="No trades match these filters" body="Widen the date range or clear the filters to see more." action={<Button onClick={filters.clear}>Clear filters</Button>} />}
-      {none && !filters.active && data.sampleHidden && <EmptyState title="Only sample trades so far" body="Include the sample data above to explore, or log your own first trade." action={<Button variant="primary" onClick={() => editTrade("new")}>Add a trade</Button>} />}
       {fresh && !settings?.onboardingDismissed && (
         <section className="rounded-panel border border-line bg-glass shadow-card">
           <div className="flex items-start justify-between gap-3 px-card py-3">
             <div>
               <h2 className="text-[14px] font-semibold text-ink">Start your journal</h2>
-              <p className="mt-0.5 text-[13px] text-muted">Everything stays on this computer.</p>
+              <p className="mt-0.5 text-[13px] text-muted">Two ways to get your trades in.</p>
             </div>
             <Button variant="ghost" size="sm" onClick={() => void saveSettings({ onboardingDismissed: true })}>Hide</Button>
           </div>
-          <ul className="grid divide-y divide-line border-t border-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <ul className="grid divide-y divide-line border-t border-line sm:grid-cols-2 sm:divide-x sm:divide-y-0">
             <li className="p-card">
               <h3 className="font-medium">Log a trade</h3>
               <p className="mt-1 text-[13.5px] text-muted">Enter one by hand: entry, stop, target and how it went.</p>
@@ -179,11 +147,6 @@ function Dashboard() {
                 <Link href="/journal?import=1" className={smallLink}>Import a file</Link>
                 <Link href="/accounts" className={smallLink}>Accounts &amp; MT5</Link>
               </div>
-            </li>
-            <li className="p-card">
-              <h3 className="font-medium">Try it with sample data</h3>
-              <p className="mt-1 text-[13.5px] text-muted">Made-up trades, always labelled Sample, removable in Settings.</p>
-              <Button className="mt-3" size="sm" onClick={() => void loadSample()}>Load sample journal</Button>
             </li>
           </ul>
         </section>

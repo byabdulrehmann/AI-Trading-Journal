@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   if (user instanceof Response) return user;
   const data = await body(req, Body);
   if (data instanceof Response) return data;
-  const result = bulkUpdateTrades(user.id, data.ids, data.action);
-  recordActivity(user.id, "trade.updated", { tradeIds: data.ids, bulk: data.action.type });
+  const result = await bulkUpdateTrades(user.id, data.ids, data.action);
+  await recordActivity(user.id, "trade.updated", { tradeIds: data.ids, bulk: data.action.type });
   return json(result);
 }

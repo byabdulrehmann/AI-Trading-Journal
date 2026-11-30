@@ -3,7 +3,7 @@ import { z } from "zod";
 import { isValidZone, zoneDateKey } from "@/lib/domain/zone";
 import { GOAL_KINDS, completeRoutineDays, dayStreak, evaluateChallenge, evaluateGoal, periodRange, previousPeriod, runStreak, tradingDay, type ChallengeResult, type GoalKind, type GoalResult, type Streak } from "@/lib/domain/progress";
 import { addMoney } from "@/lib/domain/engine/position";
-import { db, now } from "./db";
+import { all, insert, now, one, run } from "./db";
 import { audit } from "./repo/audit";
 import { listDays } from "./repo/daily";
 import { getAccount, listAccounts, listTrades } from "./repo/journal";
@@ -46,7 +46,6 @@ export interface Challenge extends ChallengeInput {
   id: number;
   accountName: string;
   currency: string;
-  isSample: boolean;
   archived: boolean;
   createdAt: string;
   result: ChallengeResult;
@@ -61,32 +60,31 @@ const toInput = (r: ChallengeRow): ChallengeInput => ({
   maxLoss: r.max_loss, maxLossType: r.max_loss_type, minDays: r.min_days, consistencyPct: r.consistency_pct, resetZone: r.reset_zone, resetHour: r.reset_hour,
 });
 
-/** The open positions' result from the last MT5 sync, when it was taken on the firm's current trading day. */
-function floatingFor(accountId: number, zone: string | undefined, resetHour: number, today: string): { value: number; at: string } | null {
-  const r = db().prepare("SELECT floating_pnl, snapshot_at FROM mt5_connections WHERE account_id = ? AND password_cipher IS NOT NULL").get(accountId) as { floating_pnl: number | null; snapshot_at: string | null } | undefined;
+/** The open positions' result from the connector's last report, when it was taken on the firm's current trading day. */
+async function floatingFor(accountId: number, zone: string | undefined, resetHour: number, today: string): Promise<{ value: number; at: string } | null> {
+  const r = (await one("SELECT floating_pnl, snapshot_at FROM mt5_connections WHERE account_id = ? AND status != 'disconnected'", accountId)) as { floating_pnl: number | null; snapshot_at: string | null } | undefined;
   if (!r || r.floating_pnl === null || !r.snapshot_at) return null;
   return tradingDay(Date.parse(r.snapshot_at), zone, resetHour) === today ? { value: r.floating_pnl, at: r.snapshot_at } : null;
 }
 
-function buildChallenge(userId: number, r: ChallengeRow, nowMs: number): Challenge | null {
-  const account = getAccount(userId, r.account_id);
+async function buildChallenge(userId: number, r: ChallengeRow, nowMs: number): Promise<Challenge | null> {
+  const account = await getAccount(userId, r.account_id);
   if (!account) return null;
   const input = toInput(r);
-  const zone = input.resetZone || getSettings(userId).timeZone || undefined;
+  const zone = input.resetZone || (await getSettings(userId)).timeZone || "UTC";
   const today = tradingDay(nowMs, zone, input.resetHour);
-  const all = listTrades(userId, { accountId: r.account_id }).filter((t) => t.status === "closed" && t.closedAt);
+  const all = (await listTrades(userId, { accountId: r.account_id })).filter((t) => t.status === "closed" && t.closedAt);
   const inWindow = (t: (typeof all)[number]) => {
     const d = tradingDay(Date.parse(t.closedAt!), zone, input.resetHour);
     return d >= input.startDate && (!input.endDate || d <= input.endDate);
   };
   const trades = all.filter((t) => t.pnlStatus === "ok" && t.pnl !== null).map((t) => ({ id: t.id, pnl: t.pnl!, closedAt: t.closedAt!, day: tradingDay(Date.parse(t.closedAt!), zone, input.resetHour) }));
-  const floating = floatingFor(r.account_id, zone, input.resetHour, today);
+  const floating = await floatingFor(r.account_id, zone, input.resetHour, today);
   return {
     ...input,
     id: r.id,
     accountName: account.name,
     currency: account.currency,
-    isSample: account.isSample,
     archived: r.archived === 1,
     createdAt: r.created_at,
     result: evaluateChallenge(input, trades, today, floating?.value ?? null),
@@ -95,59 +93,55 @@ function buildChallenge(userId: number, r: ChallengeRow, nowMs: number): Challen
   };
 }
 
-export function listChallenges(userId: number, includeSample: boolean, nowMs = Date.now()): Challenge[] {
-  const rows = db().prepare("SELECT * FROM challenges WHERE user_id = ? ORDER BY archived, start_date DESC, id DESC").all(userId) as ChallengeRow[];
-  return rows.map((r) => buildChallenge(userId, r, nowMs)).filter((c): c is Challenge => c !== null && (includeSample || !c.isSample));
+export async function listChallenges(userId: number, nowMs = Date.now()): Promise<Challenge[]> {
+  const rows = (await all("SELECT * FROM challenges WHERE user_id = ? ORDER BY archived, start_date DESC, id DESC", userId)) as ChallengeRow[];
+  return (await Promise.all(rows.map((r) => buildChallenge(userId, r, nowMs)))).filter((c): c is Challenge => c !== null);
 }
 
-export function getChallenge(userId: number, id: number, nowMs = Date.now()): Challenge | null {
-  const r = db().prepare("SELECT * FROM challenges WHERE id = ? AND user_id = ?").get(id, userId) as ChallengeRow | undefined;
-  return r ? buildChallenge(userId, r, nowMs) : null;
+export async function getChallenge(userId: number, id: number, nowMs = Date.now()): Promise<Challenge | null> {
+  const r = (await one("SELECT * FROM challenges WHERE id = ? AND user_id = ?", id, userId)) as ChallengeRow | undefined;
+  return r ? await buildChallenge(userId, r, nowMs) : null;
 }
 
-/** A challenge runs on a real or sample account of the user's, never a backtest. */
-function accountProblem(userId: number, accountId: number): string | null {
-  const a = getAccount(userId, accountId);
+/** A challenge runs on one of the user's accounts, never a backtest. */
+async function accountProblem(userId: number, accountId: number): Promise<string | null> {
+  const a = await getAccount(userId, accountId);
   if (!a) return "Account not found";
   if (a.source === "backtest") return "A challenge can't run on a backtest account";
   return null;
 }
 
-export function createChallenge(userId: number, c: ChallengeInput): { ok: true; challenge: Challenge } | { ok: false; reason: string } {
-  const problem = accountProblem(userId, c.accountId);
+export async function createChallenge(userId: number, c: ChallengeInput): Promise<{ ok: true; challenge: Challenge } | { ok: false; reason: string }> {
+  const problem = await accountProblem(userId, c.accountId);
   if (problem) return { ok: false, reason: problem };
   const at = now();
   const id = Number(
-    db()
-      .prepare(`INSERT INTO challenges (user_id, account_id, name, firm, start_date, end_date, account_size, profit_target, daily_loss, max_loss, max_loss_type, min_days, consistency_pct, reset_zone, reset_hour, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(userId, c.accountId, c.name, c.firm, c.startDate, c.endDate, c.accountSize, c.profitTarget, c.dailyLoss, c.maxLoss, c.maxLossType, c.minDays, c.consistencyPct, c.resetZone, c.resetHour, at, at).lastInsertRowid,
+    (await insert(`INSERT INTO challenges (user_id, account_id, name, firm, start_date, end_date, account_size, profit_target, daily_loss, max_loss, max_loss_type, min_days, consistency_pct, reset_zone, reset_hour, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, userId, c.accountId, c.name, c.firm, c.startDate, c.endDate, c.accountSize, c.profitTarget, c.dailyLoss, c.maxLoss, c.maxLossType, c.minDays, c.consistencyPct, c.resetZone, c.resetHour, at, at)),
   );
-  audit(userId, "challenge.created", "challenge", id);
-  return { ok: true, challenge: getChallenge(userId, id)! };
+  await audit(userId, "challenge.created", "challenge", id);
+  return { ok: true, challenge: (await getChallenge(userId, id))! };
 }
 
-export function updateChallenge(userId: number, id: number, c: ChallengeInput & { archived?: boolean }): { ok: true; challenge: Challenge } | { ok: false; reason: string; status: number } {
-  if (!db().prepare("SELECT 1 FROM challenges WHERE id = ? AND user_id = ?").get(id, userId)) return { ok: false, reason: "Challenge not found", status: 404 };
-  const problem = accountProblem(userId, c.accountId);
+export async function updateChallenge(userId: number, id: number, c: ChallengeInput & { archived?: boolean }): Promise<{ ok: true; challenge: Challenge } | { ok: false; reason: string; status: number }> {
+  if (!(await one("SELECT 1 FROM challenges WHERE id = ? AND user_id = ?", id, userId))) return { ok: false, reason: "Challenge not found", status: 404 };
+  const problem = await accountProblem(userId, c.accountId);
   if (problem) return { ok: false, reason: problem, status: 422 };
-  db()
-    .prepare(`UPDATE challenges SET account_id = ?, name = ?, firm = ?, start_date = ?, end_date = ?, account_size = ?, profit_target = ?, daily_loss = ?, max_loss = ?, max_loss_type = ?, min_days = ?,
-      consistency_pct = ?, reset_zone = ?, reset_hour = ?, archived = COALESCE(?, archived), updated_at = ? WHERE id = ? AND user_id = ?`)
-    .run(c.accountId, c.name, c.firm, c.startDate, c.endDate, c.accountSize, c.profitTarget, c.dailyLoss, c.maxLoss, c.maxLossType, c.minDays, c.consistencyPct, c.resetZone, c.resetHour, c.archived === undefined ? null : Number(c.archived), now(), id, userId);
-  return { ok: true, challenge: getChallenge(userId, id)! };
+  await run(`UPDATE challenges SET account_id = ?, name = ?, firm = ?, start_date = ?, end_date = ?, account_size = ?, profit_target = ?, daily_loss = ?, max_loss = ?, max_loss_type = ?, min_days = ?,
+      consistency_pct = ?, reset_zone = ?, reset_hour = ?, archived = COALESCE(?, archived), updated_at = ? WHERE id = ? AND user_id = ?`, c.accountId, c.name, c.firm, c.startDate, c.endDate, c.accountSize, c.profitTarget, c.dailyLoss, c.maxLoss, c.maxLossType, c.minDays, c.consistencyPct, c.resetZone, c.resetHour, c.archived === undefined ? null : Number(c.archived), now(), id, userId);
+  return { ok: true, challenge: (await getChallenge(userId, id))! };
 }
 
 /** Its spending stays, unlinked: money spent is still spent. */
-export function deleteChallenge(userId: number, id: number): boolean {
-  const gone = Number(db().prepare("DELETE FROM challenges WHERE id = ? AND user_id = ?").run(id, userId).changes) > 0;
-  if (gone) audit(userId, "challenge.deleted", "challenge", id);
+export async function deleteChallenge(userId: number, id: number): Promise<boolean> {
+  const gone = Number((await run("DELETE FROM challenges WHERE id = ? AND user_id = ?", id, userId))) > 0;
+  if (gone) await audit(userId, "challenge.deleted", "challenge", id);
   return gone;
 }
 
 /** Active challenges with a rule at its warning level or past it, for the banner. */
-export function challengeAlerts(userId: number, includeSample: boolean) {
-  return listChallenges(userId, includeSample)
+export async function challengeAlerts(userId: number) {
+  return (await listChallenges(userId))
     .filter((c) => !c.archived && (c.result.status === "active" || c.result.breach?.day === c.result.today.day))
     .flatMap((c) => c.result.rules.filter((r) => (r.state === "warn" || r.state === "breached") && r.key !== "consistency").map((r) => ({ challengeId: c.id, name: c.name, currency: c.currency, rule: r })));
 }
@@ -173,8 +167,8 @@ export interface Expense extends ExpenseInput {
   income: boolean;
 }
 
-export function listExpenses(userId: number): Expense[] {
-  const rows = db().prepare("SELECT * FROM prop_expenses WHERE user_id = ? ORDER BY date DESC, id DESC").all(userId) as Record<string, unknown>[];
+export async function listExpenses(userId: number): Promise<Expense[]> {
+  const rows = (await all("SELECT * FROM prop_expenses WHERE user_id = ? ORDER BY date DESC, id DESC", userId)) as Record<string, unknown>[];
   return rows.map((r) => ({ id: r.id as number, date: r.date as string, kind: r.kind as Expense["kind"], amount: r.amount as number, currency: r.currency as string, firm: r.firm as string, challengeId: r.challenge_id as number | null, note: r.note as string, income: INCOME.includes(r.kind as Expense["kind"]) }));
 }
 
@@ -193,21 +187,19 @@ export function spendingSummary(expenses: Expense[]) {
   return [...by.values()].map((s) => ({ ...s, firms: [...s.firms].map(([firm, f]) => ({ firm, ...f, net: addMoney([f.received, -f.spent]) })).sort((a, b) => b.spent - a.spent) }));
 }
 
-export function createExpense(userId: number, e: ExpenseInput): { ok: true; expense: Expense } | { ok: false; reason: string } {
-  if (e.challengeId !== null && !db().prepare("SELECT 1 FROM challenges WHERE id = ? AND user_id = ?").get(e.challengeId, userId)) return { ok: false, reason: "Challenge not found" };
+export async function createExpense(userId: number, e: ExpenseInput): Promise<{ ok: true; expense: Expense } | { ok: false; reason: string }> {
+  if (e.challengeId !== null && !(await one("SELECT 1 FROM challenges WHERE id = ? AND user_id = ?", e.challengeId, userId))) return { ok: false, reason: "Challenge not found" };
   const id = Number(
-    db()
-      .prepare("INSERT INTO prop_expenses (user_id, challenge_id, firm, date, kind, amount, currency, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(userId, e.challengeId, e.firm, e.date, e.kind, e.amount, e.currency, e.note, now()).lastInsertRowid,
+    (await insert("INSERT INTO prop_expenses (user_id, challenge_id, firm, date, kind, amount, currency, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", userId, e.challengeId, e.firm, e.date, e.kind, e.amount, e.currency, e.note, now())),
   );
-  return { ok: true, expense: listExpenses(userId).find((x) => x.id === id)! };
+  return { ok: true, expense: (await listExpenses(userId)).find((x) => x.id === id)! };
 }
 
-export const deleteExpense = (userId: number, id: number) => Number(db().prepare("DELETE FROM prop_expenses WHERE id = ? AND user_id = ?").run(id, userId).changes) > 0;
+export const deleteExpense = async (userId: number, id: number) => Number((await run("DELETE FROM prop_expenses WHERE id = ? AND user_id = ?", id, userId))) > 0;
 
 // ---------- routine ----------
 
-export const todayFor = (userId: number, nowMs = Date.now()) => zoneDateKey(nowMs, getSettings(userId).timeZone || undefined);
+export const todayFor = async (userId: number, nowMs = Date.now()) => zoneDateKey(nowMs, (await getSettings(userId)).timeZone || "UTC");
 
 type ItemRow = { id: number; label: string; position: number; from_date: string; archived_date: string | null };
 export interface RoutineItem {
@@ -217,13 +209,13 @@ export interface RoutineItem {
   until: string | null;
 }
 
-export function routineItems(userId: number): RoutineItem[] {
-  return (db().prepare("SELECT id, label, position, from_date, archived_date FROM routine_items WHERE user_id = ? ORDER BY position, id").all(userId) as ItemRow[]).map((r) => ({ id: r.id, label: r.label, from: r.from_date, until: r.archived_date }));
+export async function routineItems(userId: number): Promise<RoutineItem[]> {
+  return ((await all("SELECT id, label, position, from_date, archived_date FROM routine_items WHERE user_id = ? ORDER BY position, id", userId)) as ItemRow[]).map((r) => ({ id: r.id, label: r.label, from: r.from_date, until: r.archived_date }));
 }
 
-function routineChecks(userId: number): Map<string, Set<number>> {
+async function routineChecks(userId: number): Promise<Map<string, Set<number>>> {
   const out = new Map<string, Set<number>>();
-  for (const r of db().prepare("SELECT date, item_id FROM routine_checks WHERE user_id = ?").all(userId) as { date: string; item_id: number }[]) {
+  for (const r of (await all("SELECT date, item_id FROM routine_checks WHERE user_id = ?", userId)) as { date: string; item_id: number }[]) {
     out.set(r.date, (out.get(r.date) ?? new Set()).add(r.item_id));
   }
   return out;
@@ -231,36 +223,36 @@ function routineChecks(userId: number): Map<string, Set<number>> {
 
 export const RoutineItemInput = z.object({ label: z.string().trim().min(1, "Write the step").max(120) });
 
-export function addRoutineItem(userId: number, label: string): RoutineItem {
-  const position = (db().prepare("SELECT COALESCE(MAX(position), -1) + 1 AS p FROM routine_items WHERE user_id = ?").get(userId) as { p: number }).p;
-  const id = Number(db().prepare("INSERT INTO routine_items (user_id, label, position, from_date, created_at) VALUES (?, ?, ?, ?, ?)").run(userId, label, position, todayFor(userId), now()).lastInsertRowid);
-  return routineItems(userId).find((i) => i.id === id)!;
+export async function addRoutineItem(userId: number, label: string): Promise<RoutineItem> {
+  const position = ((await one("SELECT COALESCE(MAX(position), -1) + 1 AS p FROM routine_items WHERE user_id = ?", userId)) as { p: number }).p;
+  const id = (await insert("INSERT INTO routine_items (user_id, label, position, from_date, created_at) VALUES (?, ?, ?, ?, ?)", userId, label, position, await todayFor(userId), now()));
+  return (await routineItems(userId)).find((i) => i.id === id)!;
 }
 
 export const RoutineItemPatch = z.object({ label: z.string().trim().min(1, "Write the step").max(120).optional(), archived: z.boolean().optional(), position: z.number().int().min(0).max(1000).optional() });
 
 /** Retiring a step keeps its past ticks, so days it was done stay complete. It drops off from today. */
-export function updateRoutineItem(userId: number, id: number, p: z.output<typeof RoutineItemPatch>): RoutineItem | null {
-  const item = routineItems(userId).find((i) => i.id === id);
+export async function updateRoutineItem(userId: number, id: number, p: z.output<typeof RoutineItemPatch>): Promise<RoutineItem | null> {
+  const item = (await routineItems(userId)).find((i) => i.id === id);
   if (!item) return null;
-  const until = p.archived === undefined ? item.until : p.archived ? (item.until ?? todayFor(userId)) : null;
-  db().prepare("UPDATE routine_items SET label = ?, archived_date = ?, position = COALESCE(?, position) WHERE id = ? AND user_id = ?").run(p.label ?? item.label, until, p.position ?? null, id, userId);
-  return routineItems(userId).find((i) => i.id === id)!;
+  const until = p.archived === undefined ? item.until : p.archived ? (item.until ?? await todayFor(userId)) : null;
+  await run("UPDATE routine_items SET label = ?, archived_date = ?, position = COALESCE(?, position) WHERE id = ? AND user_id = ?", p.label ?? item.label, until, p.position ?? null, id, userId);
+  return (await routineItems(userId)).find((i) => i.id === id)!;
 }
 
 export const RoutineCheck = z.object({ date: day, itemId: z.number().int().positive(), checked: z.boolean() });
 
-export function setRoutineCheck(userId: number, c: z.output<typeof RoutineCheck>): { ok: true } | { ok: false; reason: string; status: number } {
-  if (c.date > todayFor(userId)) return { ok: false, reason: "A day that hasn't come yet can't be ticked", status: 422 };
-  if (!routineItems(userId).some((i) => i.id === c.itemId)) return { ok: false, reason: "Step not found", status: 404 };
-  if (c.checked) db().prepare("INSERT OR IGNORE INTO routine_checks (user_id, date, item_id, checked_at) VALUES (?, ?, ?, ?)").run(userId, c.date, c.itemId, now());
-  else db().prepare("DELETE FROM routine_checks WHERE user_id = ? AND date = ? AND item_id = ?").run(userId, c.date, c.itemId);
+export async function setRoutineCheck(userId: number, c: z.output<typeof RoutineCheck>): Promise<{ ok: true } | { ok: false; reason: string; status: number }> {
+  if (c.date > await todayFor(userId)) return { ok: false, reason: "A day that hasn't come yet can't be ticked", status: 422 };
+  if (!(await routineItems(userId)).some((i) => i.id === c.itemId)) return { ok: false, reason: "Step not found", status: 404 };
+  if (c.checked) (await run("INSERT INTO routine_checks (user_id, date, item_id, checked_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", userId, c.date, c.itemId, now()));
+  else (await run("DELETE FROM routine_checks WHERE user_id = ? AND date = ? AND item_id = ?", userId, c.date, c.itemId));
   return { ok: true };
 }
 
-export function routineDay(userId: number, date: string) {
-  const ticked = routineChecks(userId).get(date) ?? new Set<number>();
-  const due = routineItems(userId).filter((i) => i.until === null || i.until > date);
+export async function routineDay(userId: number, date: string) {
+  const ticked = (await routineChecks(userId)).get(date) ?? new Set<number>();
+  const due = (await routineItems(userId)).filter((i) => i.until === null || i.until > date);
   return { date, items: due.map((i) => ({ ...i, checked: ticked.has(i.id) })) };
 }
 
@@ -285,18 +277,18 @@ export interface Goal extends GoalInput {
   previous: GoalResult & { from: string; to: string };
 }
 
-export function createGoal(userId: number, g: GoalInput): { ok: true; id: number } | { ok: false; reason: string } {
+export async function createGoal(userId: number, g: GoalInput): Promise<{ ok: true; id: number } | { ok: false; reason: string }> {
   if (g.accountId !== null) {
-    const a = getAccount(userId, g.accountId);
+    const a = await getAccount(userId, g.accountId);
     if (!a || a.source === "backtest") return { ok: false, reason: "Account not found" };
   }
   // Money goals need one currency; an account brings its own.
-  const currency = GOAL_KINDS[g.kind].unit === "money" ? (g.accountId !== null ? getAccount(userId, g.accountId)!.currency : (g.currency ?? getSettings(userId).baseCurrency)) : null;
-  const id = Number(db().prepare("INSERT INTO goals (user_id, kind, period, target, currency, account_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(userId, g.kind, g.period, g.target, currency, g.accountId, now()).lastInsertRowid);
+  const currency = GOAL_KINDS[g.kind].unit === "money" ? (g.accountId !== null ? (await getAccount(userId, g.accountId))!.currency : (g.currency ?? (await getSettings(userId)).baseCurrency)) : null;
+  const id = (await insert("INSERT INTO goals (user_id, kind, period, target, currency, account_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)", userId, g.kind, g.period, g.target, currency, g.accountId, now()));
   return { ok: true, id };
 }
 
-export const deleteGoal = (userId: number, id: number) => Number(db().prepare("DELETE FROM goals WHERE id = ? AND user_id = ?").run(id, userId).changes) > 0;
+export const deleteGoal = async (userId: number, id: number) => Number((await run("DELETE FROM goals WHERE id = ? AND user_id = ?", id, userId))) > 0;
 
 export interface ProgressOverview {
   today: string;
@@ -304,21 +296,21 @@ export interface ProgressOverview {
   goals: Goal[];
 }
 
-/** Streaks and goals, from live trades (sample too when asked for), the daily journal and the routine. Days are the user's zone. */
-export function progressOverview(userId: number, includeSample: boolean, nowMs = Date.now()): ProgressOverview {
-  const tz = getSettings(userId).timeZone || undefined;
+/** Streaks and goals, from live trades, the daily journal and the routine. Days are the user's zone. */
+export async function progressOverview(userId: number, nowMs = Date.now()): Promise<ProgressOverview> {
+  const tz = (await getSettings(userId)).timeZone || "UTC";
   const today = zoneDateKey(nowMs, tz);
-  const accounts = new Map(listAccounts(userId).map((a) => [a.id, a]));
-  const checks = checklistTotals(userId);
-  const trades = listTrades(userId, { closedOnly: true, includeSample })
+  const accounts = new Map((await listAccounts(userId)).map((a) => [a.id, a]));
+  const checks = await checklistTotals(userId);
+  const trades = (await listTrades(userId, { closedOnly: true }))
     .filter((t) => t.pnl !== null && t.closedAt)
     .map((t) => {
       const c = checks.get(t.id);
       return { accountId: t.accountId, pnl: t.pnl!, closedAt: t.closedAt!, day: zoneDateKey(t.closedAt!, tz), rulesFollowed: c && c.total > 0 ? c.done === c.total : null };
     })
     .sort((a, b) => a.closedAt.localeCompare(b.closedAt));
-  const journal = listDays(userId, includeSample).map((d) => d.date);
-  const routine = completeRoutineDays(routineItems(userId), routineChecks(userId));
+  const journal = (await listDays(userId)).map((d) => d.date);
+  const routine = completeRoutineDays(await routineItems(userId), await routineChecks(userId));
 
   const byDay = new Map<string, number>();
   for (const t of trades) byDay.set(t.day, addMoney([byDay.get(t.day) ?? 0, t.pnl]));
@@ -332,7 +324,7 @@ export function progressOverview(userId: number, includeSample: boolean, nowMs =
     { key: "rules", label: "Rules followed", unit: "trades", streak: runStreak(ruled.map((t) => t.rulesFollowed!)), detail: "Trades in a row with every playbook rule ticked." },
   ];
 
-  const rows = db().prepare("SELECT * FROM goals WHERE user_id = ? ORDER BY id").all(userId) as { id: number; kind: GoalKind; period: "week" | "month"; target: number; currency: string | null; account_id: number | null }[];
+  const rows = (await all("SELECT * FROM goals WHERE user_id = ? ORDER BY id", userId)) as { id: number; kind: GoalKind; period: "week" | "month"; target: number; currency: string | null; account_id: number | null }[];
   const goals = rows.map((g): Goal => {
     const scoped = trades.filter((t) => (g.account_id === null || t.accountId === g.account_id) && (g.currency === null || accounts.get(t.accountId)?.currency === g.currency));
     const evalIn = (range: { from: string; to: string }) => {

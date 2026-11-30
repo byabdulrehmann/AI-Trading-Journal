@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { clientKey } from "@/lib/server/client-key";
 import { authenticate, clearRateLimit, emailTag, rateCount, rateLimited, startSession } from "@/lib/server/auth";
 import { audit } from "@/lib/server/repo/audit";
+import { emails, notify } from "@/lib/server/email";
 import { body, fail, json } from "@/lib/server/http";
 
 const Body = z.object({ email: z.string().trim().toLowerCase().max(200), password: z.string().max(200) });
@@ -15,15 +16,16 @@ export async function POST(req: Request) {
   const key = `login:${client}:${data.email}`;
   // Per address and email, and a wider ceiling on failures per address, so trying many emails is limited too.
   const failures = `login-failed:${client}`;
-  if (rateLimited(key) || rateCount(failures) >= 30) return fail("Too many attempts. Try again in 15 minutes.", 429);
+  if (await rateLimited(key) || await rateCount(failures) >= 30) return fail("Too many attempts. Try again in 15 minutes.", 429);
   const user = await authenticate(data.email, data.password);
   if (!user) {
-    rateLimited(failures, 30);
-    audit(null, "login.failed", undefined, undefined, { email: emailTag(data.email) });
+    await rateLimited(failures, 30);
+    await audit(null, "login.failed", undefined, undefined, { email: emailTag(data.email) });
     return fail("Wrong email or password.", 401);
   }
-  clearRateLimit(key);
-  await startSession(user.id);
-  audit(user.id, "login.succeeded");
+  await clearRateLimit(key);
+  const session = await startSession(user.id);
+  await audit(user.id, "login.succeeded");
+  if (session.newBrowser) await notify(emails.newSignIn(user.email, new Date().toISOString().slice(0, 16).replace("T", " "), session.browser));
   return json({ user });
 }

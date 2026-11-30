@@ -6,8 +6,9 @@ import path from "node:path";
 import { describe, test } from "node:test";
 
 /** A fake Groq/Gemini behind fetch, a throwaway database and key. Never touches data/ or the network. */
-process.env.KESTREL_DB_PATH = path.join(mkdtempSync(path.join(tmpdir(), "jarvis-freekey-")), "test.db");
-process.env.JARVIS_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+process.env.APP_PGLITE_DIR = "memory://";
+process.env.APP_STORAGE_DIR = mkdtempSync(path.join(tmpdir(), "jarvis-freekey-"));
+process.env.ENCRYPTION_KEY = randomBytes(32).toString("base64");
 
 const { withGivenKey } = await import("../key");
 const { geminiProvider, groqProvider, withoutThinking } = await import("./free-key");

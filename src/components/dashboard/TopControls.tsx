@@ -125,7 +125,7 @@ export function TopControls({ filters, currency, currencies, unitNote }: { filte
           {(close) => (
             <div role="radiogroup" aria-label="Trading account" data-testid="account-menu">
               <p className="mb-1.5 text-[12.5px] font-semibold text-ink">Trading account</p>
-              {[{ id: "", name: "All Accounts", note: "In one currency at a time" }, ...accounts.filter((a) => !a.archived).map((a) => ({ id: String(a.id), name: a.name, note: `${a.currency}${a.source === "backtest" ? ", backtest" : ""}${a.isSample ? ", sample" : ""}` }))].map((a) => (
+              {[{ id: "", name: "All Accounts", note: "In one currency at a time" }, ...accounts.filter((a) => !a.archived).map((a) => ({ id: String(a.id), name: a.name, note: `${a.currency}${a.source === "backtest" ? ", backtest" : ""}` }))].map((a) => (
                 <button key={a.id} type="button" role="radio" aria-checked={accountId === a.id} onClick={() => (set({ accountId: a.id || null }), close())} className={cx("flex w-full items-center justify-between gap-2 rounded-control px-2 py-1.5 text-left text-[13px] hover:bg-raised", accountId === a.id ? "font-semibold text-accent" : "text-ink")}>
                   <span className="truncate">{a.name}</span>
                   <span className="shrink-0 text-[11.5px] font-normal text-muted">{a.note}</span>

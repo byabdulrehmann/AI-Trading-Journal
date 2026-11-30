@@ -6,5 +6,5 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/events/[id]"
   const user = await requireUser();
   if (user instanceof Response) return user;
   const id = idParam((await ctx.params).id);
-  return id && deleteEvent(user.id, id) ? json({ ok: true }) : fail("Event not found.", 404);
+  return id && await deleteEvent(user.id, id) ? json({ ok: true }) : fail("Event not found.", 404);
 }

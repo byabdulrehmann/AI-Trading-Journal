@@ -17,9 +17,9 @@ export async function GET(req: Request) {
   if (ids && ids.size > MAX_IDS) return fail(`Export up to ${MAX_IDS} selected trades at a time.`, 400);
   const filters = filtersFrom(params);
   if (filters instanceof Response) return filters;
-  // A selection was picked from the screen, sample rows included, so the filters don't apply to it.
-  const trades = ids ? listTrades(user.id, { includeSample: true }).filter((t) => ids.has(t.id)) : listTrades(user.id, filters);
-  return new Response(tradesCsv(trades, listAccounts(user.id)), {
+  // A selection was picked from the screen, so the filters don't apply to it.
+  const trades = ids ? (await listTrades(user.id)).filter((t) => ids.has(t.id)) : await listTrades(user.id, filters);
+  return new Response(tradesCsv(trades, await listAccounts(user.id)), {
     headers: {
       "content-type": "text/csv; charset=utf-8",
       "content-disposition": `attachment; filename="jarvis-trades-${new Date().toISOString().slice(0, 10)}.csv"`,

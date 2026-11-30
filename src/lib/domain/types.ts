@@ -52,7 +52,6 @@ export const AccountUpdate = AccountInput.partial().extend({ archived: z.boolean
 export interface Account extends AccountInput {
   id: number;
   archived: boolean;
-  isSample: boolean;
   source: "manual" | "mt5" | "backtest";
   createdAt: string;
 }
@@ -169,7 +168,7 @@ export interface Attachment {
   createdAt: string;
 }
 
-export type TradeSource = "manual" | "csv" | "sample" | "mt5" | "backtest";
+export type TradeSource = "manual" | "csv" | "mt5" | "backtest";
 
 export interface Trade extends Omit<TradeData, "assetClass" | "session" | "executions"> {
   id: number;
@@ -216,7 +215,6 @@ export const DailyInput = z.object({
 export type DailyInput = z.output<typeof DailyInput>;
 
 export interface DailyEntry extends DailyInput {
-  isSample: boolean;
   updatedAt: string;
 }
 
@@ -230,11 +228,12 @@ export const Settings = z.object({
   defaultAccountId: z.number().int().nullable().default(null),
   onboardingDismissed: z.boolean().default(false),
   dismissedPatterns: z.array(z.string()).default([]),
-  followedInstruments: z.array(z.string()).max(50).default(["EURUSD", "XAUUSD", "US100"]),
+  /** Instruments pinned near the top of the Market page, after gold. */
+  followedInstruments: z.array(z.string().max(20)).max(50).default([]),
   jarvis: z
     .object({
       enabled: z.boolean().default(true),
-      provider: z.string().default("demo"),
+      provider: z.string().default("browser"),
       model: z.string().nullable().default(null),
       coachingStyle: z.enum(COACHING_STYLES).default("supportive"),
       /** What the context builder may send to an external model provider. */
@@ -245,7 +244,7 @@ export const Settings = z.object({
     })
     .default({
       enabled: true,
-      provider: "demo",
+      provider: "browser",
       model: null,
       coachingStyle: "supportive",
       sharing: "trades",

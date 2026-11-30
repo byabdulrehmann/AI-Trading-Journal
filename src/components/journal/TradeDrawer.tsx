@@ -235,7 +235,7 @@ function TradeDetail({ trade: t }: { trade: Trade }) {
 
       <TradePriceChart key={`chart-${t.id}`} tradeId={t.id} onReplay={() => openTrade(null)} />
       <PlaybookChecklist key={t.id} tradeId={t.id} />
-      <LinkedNotes tradeId={t.id} title={`${t.symbol}, trade #${t.id}`} sample={t.source === "sample"} onLeave={() => openTrade(null)} />
+      <LinkedNotes tradeId={t.id} title={`${t.symbol}, trade #${t.id}`} onLeave={() => openTrade(null)} />
 
       {hasPsych ? (
         <section className="space-y-2.5 border-t border-line pt-4">

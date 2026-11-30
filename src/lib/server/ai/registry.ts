@@ -3,11 +3,10 @@ import type { Settings } from "@/lib/domain/types";
 import { anthropicProvider } from "./providers/anthropic";
 import { browserProvider } from "./providers/browser";
 import { geminiProvider, groqProvider } from "./providers/free-key";
-import { demoProvider } from "./providers/demo";
 import { ProviderError, type JarvisProvider, type ModelInfo } from "./types";
 
 /** Add a provider by implementing JarvisProvider and listing it here. */
-export const PROVIDERS: JarvisProvider[] = [demoProvider, browserProvider, geminiProvider, groqProvider, anthropicProvider];
+export const PROVIDERS: JarvisProvider[] = [browserProvider, geminiProvider, groqProvider, anthropicProvider];
 
 export function getProvider(id: string): JarvisProvider | undefined {
   return PROVIDERS.find((p) => p.id === id);
@@ -16,18 +15,19 @@ export function getProvider(id: string): JarvisProvider | undefined {
 export interface ActiveModel {
   provider: JarvisProvider;
   model: string;
-  /** Set when the saved choice couldn't be used and demo mode stepped in. */
+  /** Set when the saved choice couldn't be used and the in-browser model stepped in. */
   fallbackReason?: string;
 }
 
 export function resolveActive(settings: Settings): ActiveModel {
+  // "demo" was the old offline stand-in, possibly still saved in settings: the in-browser model replaces it.
+  if (settings.jarvis.provider === "demo") return { provider: browserProvider, model: browserProvider.defaultModel };
+  const fallback = (reason: string): ActiveModel => ({ provider: browserProvider, model: browserProvider.defaultModel, fallbackReason: reason });
   const wanted = getProvider(settings.jarvis.provider);
-  if (!wanted) return { provider: demoProvider, model: demoProvider.defaultModel, fallbackReason: `Unknown provider "${settings.jarvis.provider}".` };
+  if (!wanted) return fallback(`Unknown provider "${settings.jarvis.provider}".`);
   const status = wanted.status();
-  if (!status.configured)
-    return { provider: demoProvider, model: demoProvider.defaultModel, fallbackReason: `${wanted.label} isn't configured: ${status.reason}` };
-  // "kestrel-demo" is the demo model's old id, possibly still saved in settings.
-  return { provider: wanted, model: (settings.jarvis.model !== "kestrel-demo" && settings.jarvis.model) || wanted.defaultModel };
+  if (!status.configured) return fallback(`${wanted.label} isn't configured: ${status.reason}`);
+  return { provider: wanted, model: settings.jarvis.model || wanted.defaultModel };
 }
 
 export interface SwitchResult {
@@ -47,7 +47,7 @@ export async function validateChoice(providerId: string, modelId: string | null)
   if (!provider) return { ok: false, message: `There's no provider called "${providerId}". Available: ${PROVIDERS.map((p) => p.id).join(", ")}.` };
   const status = provider.status();
   if (!status.configured)
-    return { ok: false, message: `${provider.label} isn't configured. ${status.reason} Demo mode stays available meanwhile.` };
+    return { ok: false, message: `${provider.label} isn't configured. ${status.reason} The in-browser model stays available meanwhile.` };
   let models: ModelInfo[];
   try {
     models = await provider.listModels();

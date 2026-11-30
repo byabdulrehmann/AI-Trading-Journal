@@ -1,3 +1,4 @@
+import { BRAND } from "@/lib/brand";
 export class ApiError extends Error {
   readonly status: number;
   readonly issues: { path: string; message: string }[];
@@ -21,7 +22,7 @@ export async function api<T>(url: string, init?: RequestInit & { json?: unknown 
     headers: { ...(json !== undefined ? { "content-type": "application/json" } : {}), ...rest.headers },
     body: json !== undefined ? JSON.stringify(json) : rest.body,
   }).catch(() => {
-    throw new ApiError("Couldn't reach the Jarvis server. Check that it's running, then try again.", 0);
+    throw new ApiError(`Couldn't reach ${BRAND}. Check your connection, then try again.`, 0);
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !url.startsWith("/api/auth/")) {

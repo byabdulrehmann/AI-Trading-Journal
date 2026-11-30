@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ruleMatches, TagRuleInput, type TradeFacts } from "./autotag";
-import { eventApplies, minutesToNews, parseEventsCsv, parseForexFactory } from "./econ";
+import { eventApplies, minutesToNews, parseEventsCsv } from "./econ";
 
 const facts = (f: Partial<TradeFacts> = {}): TradeFacts => ({ symbol: "EURUSD", side: "long", session: "london", weekday: 1, hour: 9, closed: true, holdMinutes: 4, r: -1.5, pnl: -150, newsMinutes: null, ...f });
 
@@ -22,20 +22,6 @@ describe("economic calendar CSV", () => {
     assert.deepEqual(r.events.map((e) => [e.at, e.title]), [["2026-03-04T13:15:00.000Z", "ADP"], ["2026-03-31T00:00:00.000Z", "GDP"]]);
     assert.deepEqual(r.errors.map((e) => e.line), [4, 5]);
     assert.deepEqual(parseEventsCsv("when,what\n1,2").missing, ["date", "currency", "title", "impact"]);
-  });
-
-  test("Forex Factory's feed: high-impact rows only, times to UTC, bad rows skipped", () => {
-    const feed = [
-      { title: "Non-Farm Employment Change", country: "USD", date: "2026-12-04T08:30:00-05:00", impact: "High", forecast: "110K", previous: "95K" },
-      { title: "Flash Services PMI", country: "AUD", date: "2026-12-01T17:00:00-05:00", impact: "Low", forecast: "", previous: "47.8" },
-      { title: "CPI y/y", country: "EURO", date: "2026-12-02T05:00:00-05:00", impact: "High" },
-      { title: "Rate decision", country: "GBP", date: "not a date", impact: "High" },
-      "junk",
-    ];
-    assert.deepEqual(parseForexFactory(feed), [
-      { at: "2026-12-04T13:30:00.000Z", allDay: false, currency: "USD", title: "Non-Farm Employment Change", impact: "high", actual: "", forecast: "110K", previous: "95K" },
-    ]);
-    assert.deepEqual(parseForexFactory({ error: "rate limited" }), []);
   });
 
   test("an event counts for a symbol naming its currency, or for one naming none", () => {

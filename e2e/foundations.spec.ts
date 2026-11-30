@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { dialog, expect, field, fillBasics, figure, importCsv, loadSample, open, rows, test, usd } from "./helpers";
+import { dialog, expect, field, fillBasics, figure, importCsv, loadJournal, open, rows, test, usd } from "./helpers";
 
 const SET = [
   "EURUSD,buy,2026-10-14 09:00,2026-10-14 10:00,1.1000,1.1100,1000,1.0900,,0", // long +10
@@ -129,21 +129,21 @@ test("fee defaults start a new manual trade, and can be changed there", async ({
   }
 });
 
-test("the sample journal is large, spans accounts, and a mistake row opens matching trades", async ({ page }) => {
-  await loadSample(page);
-  const a = await (await page.request.get("/api/analytics?includeSample=1")).json();
+test("the test journal is large, spans accounts, and a mistake row opens matching trades", async ({ page }) => {
+  await loadJournal(page);
+  const a = await (await page.request.get("/api/analytics")).json();
   expect(a.metrics.closedTrades).toBeGreaterThanOrEqual(300);
   expect(a.breakdowns.account.length).toBe(3);
   for (const c of ["option", "stock", "future", "forex", "crypto"]) expect(a.breakdowns.assetClass.map((r: { key: string }) => r.key)).toContain(c);
 
-  await open(page, "/analytics?includeSample=1");
+  await open(page, "/analytics");
   await expect(figure(page, "Closed trades")).toHaveText(String(a.metrics.closedTrades));
-  await open(page, "/analytics?includeSample=1&tab=behaviour");
+  await open(page, "/analytics?tab=behaviour");
   await expect(page.getByRole("heading", { name: "Mistakes" })).toBeVisible();
   const row = a.breakdowns.mistake[0];
   await page.locator(`[data-row="${row.key}"]`).first().click();
   await expect(page).toHaveURL(new RegExp(`/journal\\?.*mistake=${row.key}`));
-  const list = await (await page.request.get(`/api/trades?includeSample=1&closedOnly=1&mistake=${row.key}&pageSize=1`)).json();
+  const list = await (await page.request.get(`/api/trades?closedOnly=1&mistake=${row.key}&pageSize=1`)).json();
   expect(list.total).toBe(row.trades);
   await expect(page.getByText(`of ${row.trades}`).first()).toBeVisible();
 });

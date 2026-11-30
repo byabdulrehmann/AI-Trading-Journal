@@ -7,10 +7,10 @@ import { retrieve } from "@/lib/server/ai/rag";
 import { systemPrompt } from "@/lib/server/ai/prompt";
 import { findModels, getProvider, PROVIDERS, resolveActive, validateChoice } from "@/lib/server/ai/registry";
 import { ProviderError } from "@/lib/server/ai/types";
-import { demoProvider } from "@/lib/server/ai/providers/demo";
 import { addMessage, conversationExists, createConversation, listMessages } from "@/lib/server/repo/jarvis";
 import { getSettings, updateSettings } from "@/lib/server/repo/settings";
 import { recordActivity } from "@/lib/server/repo/activity";
+import { BRAND } from "@/lib/brand";
 
 const Body = z.object({
   conversationId: z.number().int().positive().nullable().default(null),
@@ -52,21 +52,21 @@ export async function POST(req: Request) {
 async function answer(req: Request, user: User) {
   const data = await body(req, Body);
   if (data instanceof Response) return data;
-  const settings = getSettings(user.id);
+  const settings = await getSettings(user.id);
   if (!settings.jarvis.enabled) return fail("The AI Coach is turned off in Settings.", 403);
-  if (data.conversationId && !conversationExists(user.id, data.conversationId)) return fail("Conversation not found.", 404);
-  if (answering.has(user.id)) return fail("Jarvis is still answering your last message.", 429);
-  if (keyFor(user.id)?.own !== true) {
-    if (rateLimited(`ai-minute:${user.id}`, PER_MINUTE, 60_000)) return fail("That's a lot of messages in a minute. Wait a moment and try again.", 429);
-    if (rateLimited(`ai-day:${user.id}`, PER_DAY, 86_400_000)) return fail(`You've reached today's limit of ${PER_DAY} messages.`, 429);
+  if (data.conversationId && !await conversationExists(user.id, data.conversationId)) return fail("Conversation not found.", 404);
+  if (answering.has(user.id)) return fail(`${BRAND} is still answering your last message.`, 429);
+  if ((await keyFor(user.id))?.own !== true) {
+    if (await rateLimited(`ai-minute:${user.id}`, PER_MINUTE, 60_000)) return fail("That's a lot of messages in a minute. Wait a moment and try again.", 429);
+    if (await rateLimited(`ai-day:${user.id}`, PER_DAY, 86_400_000)) return fail(`You've reached today's limit of ${PER_DAY} messages.`, 429);
   }
 
   answering.add(user.id);
   let conversationId: number;
   try {
-    conversationId = data.conversationId ?? createConversation(user.id, data.message);
-    addMessage(conversationId, "user", data.message);
-    recordActivity(user.id, "jarvis.chat", { length: data.message.length });
+    conversationId = data.conversationId ?? await createConversation(user.id, data.message);
+    await addMessage(conversationId, "user", data.message);
+    await recordActivity(user.id, "jarvis.chat", { length: data.message.length });
   } catch (err) {
     answering.delete(user.id);
     throw err;
@@ -87,9 +87,9 @@ async function answer(req: Request, user: User) {
       try {
         const command = await handleModelCommand(user.id, data.message);
         if (command) {
-          send("meta", { conversationId, provider: "kestrel", model: null, disclosure: ["Nothing. This was handled inside Jarvis."] });
+          send("meta", { conversationId, provider: "kestrel", model: null, disclosure: [`Nothing. This was handled inside ${BRAND}.`] });
           send("delta", { text: command });
-          const saved = addMessage(conversationId, "assistant", command, "kestrel", null);
+          const saved = await addMessage(conversationId, "assistant", command, "kestrel", null);
           send("done", { messageId: saved.id, switched: true });
           return;
         }
@@ -109,10 +109,10 @@ async function answer(req: Request, user: User) {
 }
 
 async function reply(userId: number, conversationId: number, focusTradeId: number | null, signal: AbortSignal, clientSignal: AbortSignal, send: Send) {
-  const settings = getSettings(userId);
+  const settings = await getSettings(userId);
   const active = resolveActive(settings);
   const inBrowser = active.provider.id === "browser";
-  const history = listMessages(conversationId, HISTORY_LIMIT)
+  const history = (await listMessages(conversationId, HISTORY_LIMIT))
     .filter((m) => m.provider !== "kestrel")
     .map((m) => ({ role: m.role, content: m.content }));
   // The API expects the conversation to start with a user turn.
@@ -122,23 +122,24 @@ async function reply(userId: number, conversationId: number, focusTradeId: numbe
     console.error("[jarvis] retrieval failed", err);
     return [];
   });
-  const context = buildContext(userId, settings, focusTradeId, inBrowser ? BROWSER_TRADES : undefined, retrieved);
+  const context = await buildContext(userId, settings, focusTradeId, inBrowser ? BROWSER_TRADES : undefined, retrieved);
 
   if (inBrowser) {
     // The browser writes the reply and saves it through POST /api/jarvis/conversations/[id].
-    send("meta", { conversationId, provider: "browser", providerLabel: active.provider.label, model: active.model, external: false, disclosure: ["Nothing. The model runs in your browser."], notice: null });
+    send("meta", { conversationId, provider: "browser", providerLabel: active.provider.label, model: active.model, external: false, disclosure: ["Nothing. The model runs in your browser."], notice: active.fallbackReason ?? null });
     send("prompt", { system: systemPrompt(context), messages: history.slice(-BROWSER_HISTORY) });
     return;
   }
 
-  const run = async (provider = active.provider, model = active.model) => {
+  const run = async () => {
+    const { provider, model } = active;
     send("meta", {
       conversationId,
       provider: provider.id,
       providerLabel: provider.label,
       model,
       external: provider.status().external,
-      disclosure: provider.status().external ? context.disclosure : ["Nothing leaves this computer in demo mode."],
+      disclosure: context.disclosure,
       notice: active.fallbackReason ?? null,
     });
     let text = "";
@@ -150,7 +151,7 @@ async function reply(userId: number, conversationId: number, focusTradeId: numbe
     } finally {
       // Keep whatever arrived, including a reply the user stopped part-way.
       if (text.trim()) {
-        const saved = addMessage(conversationId, "assistant", signal.aborted ? `${text}\n\n_(stopped)_` : text, provider.id, model);
+        const saved = await addMessage(conversationId, "assistant", signal.aborted ? `${text}\n\n_(stopped)_` : text, provider.id, model);
         send("done", { messageId: saved.id });
       }
     }
@@ -163,29 +164,21 @@ async function reply(userId: number, conversationId: number, focusTradeId: numbe
     if (clientSignal.aborted) return; // the user pressed Stop or left
     const timedOut = signal.aborted;
     const e = timedOut
-      ? new ProviderError("The AI Coach took too long to reply, so Jarvis stopped waiting. Please try again.", "timeout", true)
+      ? new ProviderError(`The AI Coach took too long to reply, so ${BRAND} stopped waiting. Please try again.`, "timeout", true)
       : err instanceof ProviderError
         ? err
         : new ProviderError("Something went wrong generating a reply.", "unavailable");
-    // A refusal or bad request won't improve in demo mode; outages and auth problems can.
-    // After a timeout the signal is spent, so a demo reply couldn't run either.
-    const offerDemo = !timedOut && active.provider.id !== "demo" && ["auth", "unavailable", "rate_limited", "timeout", "not_configured"].includes(e.kind);
-    send("error", { message: e.message, kind: e.kind, fallback: offerDemo ? "demo" : null });
-    if (offerDemo) {
-      try {
-        await run(demoProvider, demoProvider.defaultModel);
-      } catch {}
-    }
+    send("error", { message: e.message, kind: e.kind });
   }
 }
 
 const SWITCH_RE =
   /^(?:\/(?:model|provider)\s+(.+)|(?:please\s+)?(?:switch|change|use)\s+(?:the\s+)?(?:ai\s+)?(?:model\s+|provider\s+)?(?:to\s+)?(.+?))[.!]?$/i;
-// Plain English switches only when the sentence names nothing but a model, so "use demo trades" stays a question.
+// Plain English switches only when the sentence names nothing but a model, so "use my best trades" stays a question.
 const MODEL_NAME =
-  /^(?:the\s+)?(demo(?:\s+mode)?|anthropic|claude|(?:claude[\s-]*)?(?:opus|sonnet|haiku|fable)(?:[\s-]*\d[\d.-]*)?|claude-[a-z0-9.-]+)(?:\s+(?:model|provider))?$/i;
+  /^(?:the\s+)?(browser|anthropic|claude|(?:claude[\s-]*)?(?:opus|sonnet|haiku|fable)(?:[\s-]*\d[\d.-]*)?|claude-[a-z0-9.-]+)(?:\s+(?:model|provider))?$/i;
 
-/** Handles "/model sonnet", "switch to demo", "/models". Returns null if not a command. */
+/** Handles "/model sonnet", "switch to browser", "/models". Returns null if not a command. */
 async function handleModelCommand(userId: number, message: string): Promise<string | null> {
   const msg = message.trim();
   if (/^\/models?$/i.test(msg) || /^(which|what) models?\b.*\b(available|can i use|are there)/i.test(msg)) {
@@ -213,15 +206,14 @@ async function handleModelCommand(userId: number, message: string): Promise<stri
     const result = await validateChoice(provider, model);
     if (!result.ok) {
       const alt = result.candidates?.length ? `\n\nModels I can see: ${result.candidates.map((c) => `\`${c.id}\``).join(", ")}` : "";
-      return `I couldn't switch: ${result.message}${alt}\n\nI'll keep using ${resolveActive(getSettings(userId)).provider.label}.`;
+      return `I couldn't switch: ${result.message}${alt}\n\nI'll keep using ${resolveActive(await getSettings(userId)).provider.label}.`;
     }
-    updateSettings(userId, { jarvis: { provider: result.provider, model: result.model } });
-    recordActivity(userId, "settings.changed", { settings: ["jarvis.provider", "jarvis.model"] });
+    await updateSettings(userId, { jarvis: { provider: result.provider, model: result.model } });
+    await recordActivity(userId, "settings.changed", { settings: ["jarvis.provider", "jarvis.model"] });
     const external = getProvider(result.provider!)?.status().external;
-    return `${result.message}${external ? " Replies now go to an external provider; see Settings → Privacy for what is shared." : " Nothing leaves this computer in this mode."}`;
+    return `${result.message}${external ? " Replies now go to an external provider; see Settings → Privacy for what is shared." : " Nothing is sent to an outside AI provider in this mode."}`;
   };
 
-  if (/\bdemo\b/i.test(phrase)) return apply("demo", null);
   if (/^(anthropic|claude)$/i.test(phrase)) return apply("anthropic", null);
   if (/^browser$/i.test(phrase)) return apply("browser", null);
   const exact = PROVIDERS.find((p) => p.id === phrase.toLowerCase());
