@@ -9,10 +9,14 @@ export const uniqueEmail = (who = "user") => `${who}-${Date.now()}-${++userCount
 /** The account first-run.spec.ts creates through the setup screen. */
 export const OWNER_EMAIL = "owner@example.test";
 
-/** Another user through the signup API. Signups are capped at a few per 15 minutes, so only tests about a second user make one. */
+/**
+ * Another user through the signup API, from an address of its own: signups are capped per visitor every 15 minutes, and a
+ * fast run would otherwise use up the allowance every other request shares.
+ */
 export async function signUp(page: Page, name = "Tester") {
   const email = uniqueEmail();
-  const res = await page.request.post("/api/auth/signup", { data: { email, password: PASSWORD, name } });
+  const visitor = `10.${userCounter % 250}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+  const res = await page.request.post("/api/auth/signup", { data: { email, password: PASSWORD, name }, headers: { "x-forwarded-for": visitor } });
   expect(res.status()).toBe(201);
   return { email, password: PASSWORD, name };
 }

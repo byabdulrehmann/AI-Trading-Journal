@@ -5,20 +5,16 @@ colour to prove the whole path works.
 """
 import os
 import tempfile
-import urllib.request
-import zipfile
 from pathlib import Path
 
-# OpenVoice v2 checkpoints, from the URL in OpenVoice's docs/USAGE.md (MIT).
-CHECKPOINTS_URL = "https://myshell-public-repo-host.s3.amazonaws.com/openvoice/checkpoints_v2_0417.zip"
-target = Path(os.environ.get("VOICE_CHECKPOINTS", "/models/checkpoints_v2"))
+from huggingface_hub import hf_hub_download
 
-if not (target / "converter" / "checkpoint.pth").exists():
-    with tempfile.TemporaryDirectory() as work:
-        archive = Path(work) / "checkpoints.zip"
-        urllib.request.urlretrieve(CHECKPOINTS_URL, archive)
-        with zipfile.ZipFile(archive) as z:
-            z.extractall(target.parent)
+# OpenVoice v2 checkpoints (MIT) from MyShell's Hugging Face repository, pinned to one commit; the zip on S3 that
+# OpenVoice's docs named is gone. Only what the service uses: the converter and the English base speaker's tone.
+REPO, REVISION = "myshell-ai/OpenVoiceV2", "f36e7edfe1684461a8343844af60babc2efbb727"
+target = Path(os.environ.get("VOICE_CHECKPOINTS", "/models/checkpoints_v2"))
+for name in ("converter/config.json", "converter/checkpoint.pth", "base_speakers/ses/en-newest.pth"):
+    hf_hub_download(REPO, name, revision=REVISION, local_dir=target)
 
 import torch  # noqa: E402
 from melo.api import TTS  # noqa: E402

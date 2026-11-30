@@ -92,8 +92,8 @@ test("tags and search narrow the list", async ({ page }) => {
   await expect(list).toContainText("Alpha");
   await page.getByTestId("note-tags").getByRole("link", { name: "plan" }).click();
   await page.getByLabel("Search notes").fill("needle");
-  await expect(list).toHaveCount(1);
-  await expect(list).toContainText("Beta");
+  // The list keeps its last results while the next load runs, so wait for the exact final list, not just a count.
+  await expect(list).toHaveText([/Beta/]);
   await page.getByLabel("Search notes").fill("nothing like this");
   await expect(page.getByText("No notes match.")).toBeVisible();
 });

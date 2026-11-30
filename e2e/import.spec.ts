@@ -76,6 +76,8 @@ test("CSV: preview, contract size, import, duplicates skipped, undo", async ({ p
   await expect(page.getByText("Import removed: 2 trades.")).toBeVisible();
   await box.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("heading", { name: "Your journal is empty" })).toBeVisible();
+  // Cancel drops ?import=1 from the address; reloading before that would open the dialog again.
+  await expect(page).not.toHaveURL(/import=1/);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Your journal is empty" })).toBeVisible();
 

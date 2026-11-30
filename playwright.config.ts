@@ -42,6 +42,9 @@ export default defineConfig({
       SITE_URL: `http://localhost:${PORT}`,
       // OWNER_EMAIL in e2e/helpers.ts: the account first-run.spec.ts creates runs the site.
       ADMIN_EMAILS: "owner@example.test",
+      // As production runs behind its proxy: rate limits count per visitor address (X-Forwarded-For), so signUp() in
+      // e2e/helpers.ts can arrive from its own address instead of using up everyone's sign-up allowance.
+      APP_TRUST_PROXY: "1",
       ANTHROPIC_API_KEY: "",
       // Made-up prices, so charts, replay and backtests run without a vendor. Never real data.
       APP_FAKE_MARKET_DATA: "1",
