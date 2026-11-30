@@ -26,7 +26,8 @@ RUN python warmup.py
 # After warm-up nothing more is downloaded.
 ENV HF_HUB_OFFLINE=1
 
-RUN useradd --system --uid 10001 tts && mkdir -p /cache && chown tts /cache && chmod -R a+rX /models
+# The warm-up ran as root and left numba's cache root's; the service's user needs to write it.
+RUN useradd --system --uid 10001 tts && mkdir -p /cache /tmp/numba && chown -R tts /cache /tmp/numba && chmod -R a+rX /models
 USER tts
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
