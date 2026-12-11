@@ -63,7 +63,46 @@ No longer used: OpenVoice's `se_extractor` and with it `whisper-timestamped` (GP
 | FRED (St. Louis Fed) | FRED terms; some series belong to third parties | Shows FRED's notice; third-party series dropped, OECD and Eurostat series cited as their terms require |
 | CFTC Commitments of Traders | US government work, public domain | |
 | TradingView chart widget | TradingView's free widget terms; attribution link required | Shows "Chart by TradingView". ⚠ Paid-product use of the free widget not confirmed in writing |
+| DBnomics (inflation, euro-area unemployment) | Each series keeps its original provider's licence (DBnomics legal terms; the aggregate is ODbL) | See "Macro readings via DBnomics" below |
 | Forex Factory | Not licensed for commercial use | Removed |
+
+## Macro readings via DBnomics
+
+`src/lib/server/market/dbnomics.ts` fetches these through api.db.nomics.world (no key). DBnomics' legal terms say
+each series is "subject to the same license and terms of use as its original source provider", so the licence that
+counts is the originator's. Checked 2026-12-11. ✓ = read on the provider's own page that day; ⚠ = the page couldn't be
+fetched (403, login redirect or language selector), so the entry is from the provider's published licence as known,
+**not re-read**: confirm before launch. Show each credit wherever the inflation figure is shown.
+
+| Economy | Series (DBnomics id) | Originator | Licence | Commercial display | Required credit | Licence page |
+|---|---|---|---|---|---|---|
+| USD | `BEA/NIPA-T20804/DPCERG-M`: PCE price index, turned into % y/y | U.S. Bureau of Economic Analysis | ⚠ US federal government work, public domain | Yes | "Source: U.S. Bureau of Economic Analysis" (requested, not required) | https://www.bea.gov/help/guidelines-for-citing-bea |
+| EUR | `ECB/HICP/M.U2.N.000000.4D0.ANR`: euro-area HICP, % y/y | Eurostat (republished by the ECB) | ⚠ Eurostat: CC BY 4.0 (Commission Decision 2011/833/EU). ✓ The ECB's reuse policy allows free commercial reuse if the source is quoted and the figures unmodified, but not for third-party data; HICP is Eurostat's, so Eurostat's terms apply | Yes | "Source: Eurostat" | https://ec.europa.eu/eurostat/about/policies/copyright, https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html |
+| GBP | `ONS/MM23/D7G7.M`: CPI annual rate, all items | Office for National Statistics | ✓ Open Government Licence v3.0 (ONS terms page); ⚠ OGL text itself not re-read | Yes | "Source: Office for National Statistics licensed under the Open Government Licence v3.0" | https://www.ons.gov.uk/help/termsandconditions |
+| JPY | `STATJP/CPIm/001`: CPI all items (2020=100), turned into % y/y | Statistics Bureau of Japan (MIC) | ✓ Public Data License 1.0, compatible with CC BY 4.0; commercial use allowed; plain numbers aren't copyrighted at all | Yes | "Source: Consumer Price Index (Statistics Bureau, Ministry of Internal Affairs and Communications)", plus a note that it was edited (we compute y/y) | https://www.stat.go.jp/english/info/riyou.html |
+| CHF | `OECD/DSD_PRICES@DF_PRICES_ALL/CHE.M.N.CPI.PA._T.N.GY` | Swiss FSO via the OECD | ⚠ OECD: CC BY 4.0 for its data since 2024; ⚠ FSO: free use incl. commercial, source required | Yes | "Source: OECD; Swiss Federal Statistical Office" | https://www.oecd.org/en/about/terms-conditions.html, https://www.bfs.admin.ch/bfs/en/home/fso/swiss-federal-statistical-office/terms-of-use.html |
+| CAD | `OECD/DSD_PRICES@DF_PRICES_ALL/CAN.M.N.CPI.PA._T.N.GY` | Statistics Canada via the OECD | ✓ Statistics Canada Open Licence: use, publish and sell allowed; ⚠ OECD as above | Yes | "Source: Statistics Canada, Consumer Price Index, <reference date>. Reproduced and distributed on an \"as is\" basis with the permission of Statistics Canada." and "OECD" | https://www.statcan.gc.ca/en/terms-conditions/open-licence |
+| AUD | `RBA/G1/GCPIAGYP`: CPI year-ended inflation | Australian Bureau of Statistics (republished by the RBA) | ✓ ABS: CC BY 4.0. ✓ The RBA's own material is CC BY 4.0 but excludes third-party data, which ABS's CC BY covers | Yes | "Source: Australian Bureau of Statistics" (and "RBA") | https://www.abs.gov.au/website-privacy-copyright-and-disclaimer, https://www.rba.gov.au/copyright/ |
+| NZD | `OECD/DSD_PRICES@DF_PRICES_ALL/NZL.Q.N.CPI.PA._T.N.GY` | Stats NZ via the OECD | ⚠ Stats NZ: CC BY 4.0; ⚠ OECD as above | Yes | "Source: Stats NZ; OECD" | https://www.stats.govt.nz/about-us/copyright/ |
+| EUR unemployment | `Eurostat/une_rt_m/M.SA.TOTAL.PC_ACT.T.EA21` | Eurostat | ⚠ CC BY 4.0 | Yes | "Source: Eurostat" | as Eurostat above |
+
+Gaps found on 2026-12-11: BLS's CPI on DBnomics stopped at 2025-01 (hence BEA's PCE for the US); DBnomics' Eurostat
+copies stopped in January 2026 (hence the ECB's copy of the HICP; the euro-area unemployment series is stale until
+DBnomics resumes and is left out of the score until then); DBnomics has no SNB, FSO, StatCan CPI or Stats NZ, so CHF,
+CAD and NZD come through the OECD, whose DBnomics copy lags months behind: CHF (to 2025-12) and NZD (to 2026-Q1) are
+already too old to score, and CAD (to 2026-04) will be soon. Readings over 270 days old are never scored.
+
+### FRED series that are OECD's (in `MACRO_SERIES`, unchanged)
+
+`IRSTCI01{GB,JP,CH,CA,AU}M156N` (interest rates), `IR3TIB01NZM156N`, `NAEXKP01{US,GB,JP,CH,CA,AU,NZ}Q657S` (real GDP
+growth) and `LRHUTTTT{GB,JP,CA}M156S` / `LRUNTTTT{CH,AU,NZ}Q156S` (unemployment) are OECD Main Economic Indicators
+data that FRED republishes. ✓ FRED's own terms forbid commercial use of the FRED Services without the Bank's written
+consent, allow commercial use only for series marked "Public Domain: Citation requested" or "Copyrighted: Citation
+required", and keep "Copyrighted: Pre-approval required" series to non-commercial use. ⚠ The OECD has licensed its
+data CC BY 4.0 since 2024, which would allow commercial display with "Source: OECD"; whether FRED tags these series
+"Citation required" (fine) or "Pre-approval required" (not fine) wasn't verified, because FRED's series pages refused
+the fetch. **Check each series' copyright line on FRED before launch;** if it's pre-approval, fetch the same OECD data
+from the OECD (or DBnomics' OECD copy) instead. Nothing was changed.
 
 ## Images and text
 

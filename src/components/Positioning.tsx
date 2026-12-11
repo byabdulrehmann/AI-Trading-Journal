@@ -128,6 +128,11 @@ export function Positioning() {
           This product uses the FRED&reg; API but is not endorsed or certified by the Federal Reserve Bank of St. Louis. Macro series: Board of Governors of the Federal Reserve System and U.S. Bureau of Labor Statistics; Organization for Economic Co-operation and Development, Main Economic Indicators; Eurostat, &copy; European Union; European Central Bank. Retrieved from FRED, Federal Reserve Bank of St. Louis.
         </p>
       )}
+      {data && data.macro.currencies.some((c) => c.factors.some((f) => f.id === "inflation" && f.value !== null)) && (
+        <p className="mt-3 text-[12px] text-muted" data-testid="inflation-credits">
+          Inflation, retrieved through DBnomics: U.S. Bureau of Economic Analysis (PCE price index); Eurostat; Office for National Statistics, licensed under the Open Government Licence v3.0; Consumer Price Index (Statistics Bureau, Ministry of Internal Affairs and Communications), turned into a year-on-year change by us; Swiss Federal Statistical Office; Statistics Canada, Consumer Price Index, reproduced and distributed on an &ldquo;as is&rdquo; basis with the permission of Statistics Canada; Australian Bureau of Statistics, via the Reserve Bank of Australia; Stats NZ; OECD. Euro area unemployment: Eurostat.
+        </p>
+      )}
     </Card>
     </>
   );
@@ -191,7 +196,7 @@ const reading = (v: number | null, unit: string) => (v === null ? "not available
 
 /** Each economy's FRED readings and where they rank. */
 function MacroTable({ macro }: { macro: Data["macro"] }) {
-  const units = { rate: "%", rateTrend: " pt", growth: "%", jobs: " pt" } as const;
+  const units: Record<string, string> = { rate: "%", rateTrend: " pt", growth: "%", jobs: " pt", inflation: "%" };
   return (
     <section className="mt-6 min-w-0 overflow-x-auto">
       <h3 className="mb-1 text-[13px] font-medium text-muted">Macro, from FRED</h3>
@@ -212,7 +217,7 @@ function MacroTable({ macro }: { macro: Data["macro"] }) {
               <td className="py-1.5 pr-3 font-medium">{c.key}</td>
               {c.factors.map((f) => (
                 <td key={f.id} className={cx("num whitespace-nowrap py-1.5 pr-3 text-right", f.value === null && "text-[12.5px] text-muted")} title={f.date ? `Latest reading: ${f.date}` : undefined}>
-                  {reading(f.value, units[f.id])}
+                  {reading(f.value, units[f.id] ?? "")}
                 </td>
               ))}
               <td className={cx("num py-1.5 text-right", c.score === null ? "text-muted" : c.score > 0 ? "text-profit" : c.score < 0 ? "text-loss" : undefined)}>{c.score === null ? "none" : signed(c.score, 2)}</td>

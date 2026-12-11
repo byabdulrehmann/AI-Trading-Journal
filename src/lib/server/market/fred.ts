@@ -1,5 +1,6 @@
 import "server-only";
-import { quarterOnQuarter, scoreMacro, type CurrencyMacro, type Observation } from "@/lib/domain/macro";
+import { quarterOnQuarter, scoreMacro, yearOnYear, type CurrencyMacro, type Observation } from "@/lib/domain/macro";
+import { dbnId, INFLATION_SERIES, UNEMPLOYMENT_SERIES } from "./dbnomics";
 import { all, claim, deleteSetting, getSetting, putSetting, run, tx } from "../db";
 import { decrypt, encrypt } from "../crypto";
 
@@ -150,8 +151,14 @@ export async function macro(): Promise<Macro> {
     bySeries.get(r.series_id)!.push({ date: r.date, value: r.value });
   }
   const get = (id: string | null) => (id ? (bySeries.get(id) ?? []) : []);
+  // Inflation, and unemployment FRED lacks, come from DBnomics (dbnomics.ts) into the same table.
+  const inflation = (key: string) => {
+    const s = INFLATION_SERIES.find((x) => x.key === key);
+    return s ? (s.index ? yearOnYear(get(dbnId(s.id))) : get(dbnId(s.id))) : [];
+  };
+  const unemployment = (s: (typeof MACRO_SERIES)[number]) => get(s.unemployment ?? (UNEMPLOYMENT_SERIES[s.key] ? dbnId(UNEMPLOYMENT_SERIES[s.key]) : null));
   const currencies = rows.length
-    ? scoreMacro(MACRO_SERIES.map((s) => ({ key: s.key, rate: get(s.rate), growth: s.growthIsLevel ? quarterOnQuarter(get(s.growth)) : get(s.growth), unemployment: get(s.unemployment) })))
+    ? scoreMacro(MACRO_SERIES.map((s) => ({ key: s.key, rate: get(s.rate), growth: s.growthIsLevel ? quarterOnQuarter(get(s.growth)) : get(s.growth), unemployment: unemployment(s), inflation: inflation(s.key) })))
     : [];
   const error = await getSetting(ERROR);
   return { configured: await hasFredKey(), currencies, notice: error && await hasFredKey() ? `${error} ${rows.length ? "Showing the readings saved before." : ""}`.trim() : null };

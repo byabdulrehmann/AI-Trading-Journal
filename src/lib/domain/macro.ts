@@ -1,6 +1,6 @@
 /**
- * Jarvis's macro score per currency, from FRED data: the interest rate, its 6-month trend, real growth and the
- * 6-month change in unemployment. Each factor compares the economies with each other, so a score says which
+ * Jarvis's macro score per currency, from FRED and national statistics (via DBnomics): the interest rate, its 6-month
+ * trend, real growth, the 6-month change in unemployment and consumer-price inflation. Each factor compares the economies with each other, so a score says which
  * currency's backdrop is stronger, not whether an economy is doing well in absolute terms.
  */
 
@@ -9,7 +9,7 @@ export interface Observation {
   value: number;
 }
 
-export type MacroFactorId = "rate" | "rateTrend" | "growth" | "jobs";
+export type MacroFactorId = "rate" | "rateTrend" | "growth" | "jobs" | "inflation";
 
 export interface MacroFactor {
   id: MacroFactorId;
@@ -31,6 +31,8 @@ export interface MacroInput {
   rate: Observation[];
   growth: Observation[];
   unemployment: Observation[];
+  /** % year on year. */
+  inflation: Observation[];
 }
 
 export const FACTOR_LABELS: Record<MacroFactorId, string> = {
@@ -38,6 +40,7 @@ export const FACTOR_LABELS: Record<MacroFactorId, string> = {
   rateTrend: "Rate, 6-month change",
   growth: "GDP growth, q/q",
   jobs: "Unemployment, 6-month change",
+  inflation: "Inflation, y/y",
 };
 
 const DAY = 86_400_000;
@@ -76,15 +79,17 @@ export function scoreMacro(inputs: MacroInput[], today = Date.now()): CurrencyMa
     const trend = sixMonthChange(i.rate, today);
     const growth = latest(i.growth, today);
     const jobs = sixMonthChange(i.unemployment, today);
+    const inflation = latest(i.inflation, today);
     return {
       rate: { value: rate?.value ?? null, date: rate?.date ?? null },
       rateTrend: { value: trend?.value ?? null, date: trend?.date ?? null },
       growth: { value: growth?.value ?? null, date: growth?.date ?? null },
       jobs: { value: jobs?.value ?? null, date: jobs?.date ?? null },
+      inflation: { value: inflation?.value ?? null, date: inflation?.date ?? null },
     };
   });
-  const ids: MacroFactorId[] = ["rate", "rateTrend", "growth", "jobs"];
-  // Higher rates, hikes and growth favour a currency; rising unemployment counts against it.
+  const ids: MacroFactorId[] = ["rate", "rateTrend", "growth", "jobs", "inflation"];
+  // Higher rates, hikes, growth and inflation (hawkish: more hikes ahead) favour a currency; rising unemployment counts against it.
   const scores = Object.fromEntries(ids.map((id) => [id, relative(raw.map((r) => (r[id].value === null ? null : id === "jobs" ? -r[id].value! : r[id].value)))])) as Record<MacroFactorId, (number | null)[]>;
   return inputs.map((input, n) => {
     const factors = ids.map((id) => ({ id, value: raw[n][id].value, date: raw[n][id].date, score: scores[id][n] }));
@@ -96,3 +101,12 @@ export function scoreMacro(inputs: MacroInput[], today = Date.now()): CurrencyMa
 /** Quarter-on-quarter % change from a level series, for economies FRED only has as levels. */
 export const quarterOnQuarter = (obs: Observation[]): Observation[] =>
   obs.slice(1).map((o, i) => ({ date: o.date, value: Math.round((o.value / obs[i].value - 1) * 10000) / 100 }));
+
+/** % change on the same month a year before, from an index. Readings with no match a year back are dropped. */
+export function yearOnYear(obs: Observation[]): Observation[] {
+  const byDate = new Map(obs.map((o) => [o.date, o.value]));
+  return obs.flatMap((o) => {
+    const before = byDate.get(`${Number(o.date.slice(0, 4)) - 1}${o.date.slice(4)}`);
+    return before ? [{ date: o.date, value: Math.round((o.value / before - 1) * 10000) / 100 }] : [];
+  });
+}
