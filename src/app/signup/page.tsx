@@ -23,9 +23,10 @@ export default function SignupPage() {
   const [emailSent, setEmailSent] = useState(true);
   const [open, setOpen] = useState(true);
 
+  // Always the form, even for a browser that's still signed in: creating an account signs in as that account.
   useEffect(() => {
-    api<{ user: unknown; signupOpen: boolean }>("/api/auth/me").then(
-      (me) => (me.user ? openJournal() : (setReady(true), setOpen(me.signupOpen))),
+    api<{ signupOpen: boolean }>("/api/auth/me").then(
+      (me) => (setReady(true), setOpen(me.signupOpen)),
       () => setFormError(`${BRAND} couldn't reach its database. Check that the server is running, then reload.`),
     );
   }, []);

@@ -17,13 +17,12 @@ export default function LoginPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Always the form, even for a browser that's still signed in: the journal opens only after signing in here.
   useEffect(() => {
-    api<{ user: unknown; hasUsers: boolean }>("/api/auth/me").then(
+    api<{ hasUsers: boolean }>("/api/auth/me").then(
       (me) => {
-        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload so shared state loads for this session
-        if (me.user) window.location.assign("/");
         // A fresh installation has nobody to sign in as yet.
-        else if (!me.hasUsers) router.replace("/signup");
+        if (!me.hasUsers) router.replace("/signup");
         else setReady(true);
       },
       () => setFormError(`${BRAND} couldn't load your account just now. Reload the page to try again.`),
