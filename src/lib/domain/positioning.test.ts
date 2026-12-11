@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { scoreAsset, scorePair, type CotWeek } from "./positioning";
+import { scoreAsset, scoreMarket, scorePair, type CotWeek } from "./positioning";
 
 const weeks = (nets: number[]): CotWeek[] =>
   nets.map((n, i) => ({ date: new Date(Date.UTC(2026, 0, 6 + 7 * i)).toISOString().slice(0, 10), long: 1000 + n, short: 1000, openInterest: 10000 }));
@@ -45,5 +45,12 @@ describe("positioning scorecard", () => {
     assert.deepEqual([priced.seasonal, priced.trend, priced.score], [-1, -1, -0.33]);
     assert.equal(scorePair(usd, eur).bias, "bearish");
     assert.equal(scorePair(eur, eur).bias, "neutral");
+  });
+
+  test("a market on its own averages its positioning, seasonality and trend", () => {
+    const oil = scoreAsset("WTI", "Oil", weeks([0, 100, 75]))!; // index 75, score 0.5
+    assert.deepEqual(scoreMarket(oil), { symbol: "WTI", base: "WTI", quote: "", cot: 0.5, macro: null, surprise: null, seasonal: null, trend: null, score: 0.5, bias: "bullish" });
+    const priced = scoreMarket(oil, { seasonal: -0.2, trend: -0.6 }); // (0.5 − 0.2 − 0.6) ÷ 3
+    assert.deepEqual([priced.score, priced.bias], [-0.1, "neutral"]);
   });
 });

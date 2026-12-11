@@ -53,7 +53,7 @@ export function Positioning() {
       {data && data.assets.length > 0 && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-6 xl:grid-cols-[18rem_minmax(0,1fr)]">
           <section>
-            <h3 className="mb-1 text-[13px] font-medium text-muted">Pairs</h3>
+            <h3 className="mb-1 text-[13px] font-medium text-muted">Scorecard</h3>
             <ul className="divide-y divide-line border-t border-line">
               {data.pairs.map((p) => (
                 <li key={p.symbol} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-x-3 py-1.5 text-[13.5px]">
@@ -120,7 +120,7 @@ export function Positioning() {
       )}
       {data && (
         <p className="mt-4 text-[12.5px] text-muted">
-          Positioning is non-commercial (large speculator) futures positions. A pair scores its base against its quote: positive means speculators, and whatever else is scored, favour the base.{data.surprises.some((x) => x.score !== null) && " Surprises weigh each release from the last 30 days on your calendar as a beat or a miss against its forecast, high impact three times low; for unemployment and jobless claims, lower is the beat."}{data.prices.pairs.length > 0 && " Seasonality is how this calendar month went in past full years (at least five); trend is where the latest close sits against its 20, 50 and 200-day averages."}{data.macro.currencies.length > 0 && " Macro compares the eight economies with each other: higher rates, hikes, growth and falling unemployment score higher. FRED has no current euro area unemployment rate, so the euro is scored without it."} Crowded means the top or bottom tenth of the 3-year range, where positioning has the least room left. Context for your review, not a signal to trade.
+          Positioning is non-commercial (large speculator) futures positions. A pair scores its base against its quote: positive means speculators, and whatever else is scored, favour the base. Oil, the indices and bitcoin score on their own positioning, seasonality and trend.{data.surprises.some((x) => x.score !== null) && " Surprises weigh each release from the last 30 days on your calendar as a beat or a miss against its forecast, high impact three times low; for unemployment and jobless claims, lower is the beat."}{data.prices.pairs.length > 0 && " Seasonality is how this calendar month went in past full years (at least five); trend is where the latest close sits against its 20, 50 and 200-day averages."}{data.macro.currencies.length > 0 && " Macro compares the eight economies with each other: higher rates, hikes, growth and falling unemployment score higher. FRED has no current euro area unemployment rate, so the euro is scored without it."} Crowded means the top or bottom tenth of the 3-year range, where positioning has the least room left. Context for your review, not a signal to trade.
         </p>
       )}
       {data && data.macro.currencies.length > 0 && (

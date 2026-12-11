@@ -35,6 +35,7 @@ export interface AssetPositioning {
 export interface PairPositioning {
   symbol: string;
   base: string;
+  /** Empty for a market priced on its own (scoreMarket). */
   quote: string;
   /** From positioning alone. */
   cot: number;
@@ -99,4 +100,15 @@ export function scorePair(
   const parts = [cot, macro, surprise, seasonal, trend].filter((x): x is number => x !== null);
   const score = round(parts.reduce((a, b) => a + b, 0) / parts.length);
   return { symbol: base.key + quote.key, base: base.key, quote: quote.key, cot, macro, surprise, seasonal, trend, score, bias: biasOf(score) };
+}
+
+/**
+ * A market priced on its own (oil, an index, bitcoin): speculators' positioning in it, and its own seasonality and
+ * trend. No macro or surprise part: which way an economy's data moves these isn't settled enough to score.
+ */
+export function scoreMarket(asset: AssetPositioning, { seasonal = null, trend = null }: { seasonal?: number | null; trend?: number | null } = {}): PairPositioning {
+  const cot = round(asset.score);
+  const parts = [cot, seasonal, trend].filter((x): x is number => x !== null);
+  const score = round(parts.reduce((a, b) => a + b, 0) / parts.length);
+  return { symbol: asset.key, base: asset.key, quote: "", cot, macro: null, surprise: null, seasonal, trend, score, bias: biasOf(score) };
 }

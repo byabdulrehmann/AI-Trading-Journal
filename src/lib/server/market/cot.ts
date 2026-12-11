@@ -1,5 +1,5 @@
 import "server-only";
-import { RANGE_WEEKS, scoreAsset, scorePair, type AssetPositioning, type CotWeek, type PairPositioning } from "@/lib/domain/positioning";
+import { RANGE_WEEKS, scoreAsset, scoreMarket, scorePair, type AssetPositioning, type CotWeek, type PairPositioning } from "@/lib/domain/positioning";
 import { all, claim, deleteSetting, getSetting, one, putSetting, run, tx } from "../db";
 import { macro as readMacro, type Macro } from "./fred";
 import { scoreSurprises, surpriseSince, type CurrencySurprise } from "@/lib/domain/surprise";
@@ -28,7 +28,9 @@ export const ASSETS = [
 ] as const;
 
 // Gold first: it leads every Market context table.
-export const PAIRS = ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD", "EURGBP", "EURJPY", "GBPJPY", "AUDJPY"];
+export const PAIRS = ["XAUUSD", "XAGUSD", "EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD", "EURGBP", "EURJPY", "GBPJPY", "AUDJPY"];
+/** Markets priced on their own, scored on positioning, seasonality and trend (scoreMarket). */
+export const MARKETS = ["WTI", "US500", "US100", "US30", "BTC"];
 const DAY = 86_400_000;
 // Each Friday's report is as of the Tuesday before, so the next one is due 10 days after the newest date.
 const STALE_AFTER = 11 * DAY;
@@ -115,7 +117,7 @@ export async function positioning(userId: number): Promise<Positioning> {
   const now = Date.now();
   const surprises = scoreSurprises(await listEvents(userId, new Date(surpriseSince(now)).toISOString()), CURRENCIES, now);
   const surpriseOf = (k: string) => surprises.find((c) => c.key === k)?.score ?? null;
-  const prices = await readPrices(userId, PAIRS);
+  const prices = await readPrices(userId, [...PAIRS, ...MARKETS]);
   const pricesOf = (p: string) => {
     const found = prices.pairs.find((x) => x.symbol === p);
     return { seasonal: found?.seasonality?.score ?? null, trend: found?.trend.score ?? null };
@@ -124,7 +126,10 @@ export async function positioning(userId: number): Promise<Positioning> {
     const base = find(p.slice(0, 3));
     const quote = find(p.slice(3));
     return base && quote ? [scorePair(base, quote, [macroOf(base.key), macroOf(quote.key)], [surpriseOf(base.key), surpriseOf(quote.key)], pricesOf(p))] : [];
-  });
+  }).concat(MARKETS.flatMap((m) => {
+    const asset = find(m);
+    return asset ? [scoreMarket(asset, pricesOf(m))] : [];
+  }));
   const error = await getSetting(ERROR);
   const asOf = assets.reduce<string | null>((d, a) => (d && d > a.date ? d : a.date), null);
   return {
