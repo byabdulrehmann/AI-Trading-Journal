@@ -41,6 +41,7 @@ export function Positioning() {
 
   return (
     <>
+    {data && <TopSetups data={data} />}
     {data && <Instruments data={data} />}
     <Card className="mb-6" data-testid="positioning">
       <CardHeader
@@ -58,7 +59,10 @@ export function Positioning() {
               {data.pairs.map((p) => (
                 <li key={p.symbol} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-x-3 py-1.5 text-[13.5px]">
                   <span className="font-medium">{p.symbol}</span>
-                  <ScoreBar score={p.score} />
+                  <span className="flex items-center gap-2">
+                    <ScoreBar score={p.score} />
+                    <ScoreHistory points={data.history[p.symbol]} />
+                  </span>
                   <span className="text-right text-ink-soft"><span className="capitalize">{p.bias}</span> <span className="num">{signed(p.score, 2)}</span></span>
                   {(p.macro !== null || p.surprise !== null || p.seasonal !== null || p.trend !== null) && (
                     <span className="col-span-3 text-[12px] text-muted">
@@ -120,7 +124,7 @@ export function Positioning() {
       )}
       {data && (
         <p className="mt-4 text-[12.5px] text-muted">
-          Positioning is non-commercial (large speculator) futures positions. A pair scores its base against its quote: positive means speculators, and whatever else is scored, favour the base. Oil, the indices and bitcoin score on their own positioning, seasonality and trend.{data.surprises.some((x) => x.score !== null) && " Surprises weigh each release from the last 30 days on your calendar as a beat or a miss against its forecast, high impact three times low; for unemployment and jobless claims, lower is the beat."}{data.prices.pairs.length > 0 && " Seasonality is how this calendar month went in past full years (at least five); trend is where the latest close sits against its 20, 50 and 200-day averages."}{data.macro.currencies.length > 0 && " Macro compares the eight economies with each other: higher rates, hikes, growth and falling unemployment score higher. FRED has no current euro area unemployment rate, so the euro is scored without it."} Crowded means the top or bottom tenth of the 3-year range, where positioning has the least room left. Context for your review, not a signal to trade.
+          Positioning is non-commercial (large speculator) futures positions. A pair scores its base against its quote: positive means speculators, and whatever else is scored, favour the base. Oil, the indices and bitcoin score on their own positioning, seasonality and trend. The line beside each score is its saved daily score, kept from your first look each day.{data.surprises.some((x) => x.score !== null) && " Surprises weigh each release from the last 30 days on your calendar as a beat or a miss against its forecast, high impact three times low; for unemployment and jobless claims, lower is the beat."}{data.prices.pairs.length > 0 && " Seasonality is how this calendar month went in past full years (at least five); trend is where the latest close sits against its 20, 50 and 200-day averages."}{data.macro.currencies.length > 0 && " Macro compares the eight economies with each other: higher rates, hikes, growth and falling unemployment score higher. FRED has no current euro area unemployment rate, so the euro is scored without it."} Crowded means the top or bottom tenth of the 3-year range, where positioning has the least room left. Context for your review, not a signal to trade.
         </p>
       )}
       {data && data.macro.currencies.length > 0 && (
@@ -187,6 +191,41 @@ function Instruments({ data }: { data: Data }) {
             </tbody>
           </table>
         </div>
+      )}
+    </Card>
+  );
+}
+
+/** A market's saved daily scores, once there are at least two. */
+function ScoreHistory({ points }: { points?: { date: string; score: number }[] }) {
+  if (!points || points.length < 2) return null;
+  const last = points.at(-1)!;
+  return (
+    <span title={`Daily score since ${points[0].date}: ${signed(points[0].score, 2)} then, ${signed(last.score, 2)} now`}>
+      <Sparkline values={points.map((p) => p.score)} up={last.score >= points[0].score} />
+    </span>
+  );
+}
+
+/** The strongest scores whose parts mostly agree, with why. */
+function TopSetups({ data }: { data: Data }) {
+  return (
+    <Card className="mb-6" data-testid="top-setups">
+      <CardHeader title="Top setups" subtitle="The strongest scores below where most parts agree. Context for your review, not a signal to trade." />
+      {!data.setups.length ? (
+        <p className="text-[13px] text-ink-soft">No market has a strong score with most of its parts agreeing right now.</p>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-3">
+          {data.setups.map((s) => (
+            <li key={s.symbol} className="rounded-card border border-line p-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-medium">{s.symbol}</span>
+                <span className={cx("text-[13px]", s.bias === "bullish" ? "text-profit" : "text-loss")}><span className="capitalize">{s.bias}</span> <span className="num">{signed(s.score, 2)}</span></span>
+              </div>
+              <p className="mt-1 text-[12.5px] text-ink-soft">{s.agree} of {s.of} parts agree: {s.reasons.join(", ")}.</p>
+            </li>
+          ))}
+        </ul>
       )}
     </Card>
   );

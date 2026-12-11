@@ -5,6 +5,8 @@ import { macro as readMacro, type Macro } from "./fred";
 import { scoreSurprises, surpriseSince, type CurrencySurprise } from "@/lib/domain/surprise";
 import { listEvents } from "../news";
 import { prices as readPrices, type Prices } from "./prices";
+import { saveScores, scoreHistory, type ScorePoint } from "./score-history";
+import { topSetups, type Setup } from "@/lib/domain/setups";
 
 /** The CFTC's public Legacy futures-only report (Socrata). Free, no key, and nothing about the user is sent. */
 const ENDPOINT = "https://publicreporting.cftc.gov/resource/6dca-aqww.json";
@@ -45,6 +47,10 @@ export interface Positioning {
   surprises: CurrencySurprise[];
   /** Prices, seasonality and trend from the market-data provider's daily closes. */
   prices: Prices;
+  /** The strongest scores whose parts mostly agree. */
+  setups: Setup[];
+  /** Each market's saved daily score, last 180 days, oldest first. */
+  history: Record<string, ScorePoint[]>;
   /** Set when the CFTC couldn't be reached; what's shown is the last report saved. */
   notice: string | null;
 }
@@ -130,6 +136,7 @@ export async function positioning(userId: number): Promise<Positioning> {
     const asset = find(m);
     return asset ? [scoreMarket(asset, pricesOf(m))] : [];
   }));
+  await saveScores(userId, pairs);
   const error = await getSetting(ERROR);
   const asOf = assets.reduce<string | null>((d, a) => (d && d > a.date ? d : a.date), null);
   return {
@@ -139,6 +146,8 @@ export async function positioning(userId: number): Promise<Positioning> {
     macro,
     surprises,
     prices,
+    setups: topSetups(pairs),
+    history: await scoreHistory(userId),
     notice: error ? `${error} ${asOf ? `Showing the report as of ${asOf}.` : "No report is saved yet."}` : null,
   };
 }
