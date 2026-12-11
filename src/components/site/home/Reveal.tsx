@@ -58,7 +58,6 @@ export function Reveal() {
             </Magnetic>
             <Link href={CTA_HREF} className="s-btn s-btn-ghost h-14! px-7! text-[17px]!">{CTA_LABEL}</Link>
           </div>
-          <p className="reveal-cta s-caption mt-6">Early access is by request.</p>
         </div>
       </div>
     </section>
