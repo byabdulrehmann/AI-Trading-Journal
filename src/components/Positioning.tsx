@@ -129,6 +129,11 @@ export function Positioning() {
           Positioning is non-commercial (large speculator) futures positions. A pair scores its base against its quote: positive means speculators, and whatever else is scored, favour the base. Oil, the indices and bitcoin score on their own positioning, seasonality and trend. The line beside each score is its saved daily score, kept from your first look each day.{data.surprises.some((x) => x.score !== null) && " Surprises weigh each release from the last 30 days on your calendar as a beat or a miss against its forecast, high impact three times low; for unemployment and jobless claims, lower is the beat."}{data.prices.pairs.length > 0 && " Seasonality is how this calendar month went in past full years (at least five); trend is where the latest close sits against its 20, 50 and 200-day averages."}{data.macro.currencies.length > 0 && " Macro compares the eight economies with each other: higher rates, hikes, growth and falling unemployment score higher. FRED has no current euro area unemployment rate, so the euro is scored without it."} Crowded means the top or bottom tenth of the 3-year range, where positioning has the least room left. Context for your review, not a signal to trade.
         </p>
       )}
+      {data && (
+        <p className="mt-3 text-[12.5px] text-muted" data-testid="not-included">
+          Not included: retail sentiment, options positioning and flow, investor surveys, and surprises against consensus forecasts. Each needs paid data, so it&rsquo;s left out rather than estimated.
+        </p>
+      )}
       {data && data.macro.currencies.length > 0 && (
         <p className="mt-3 text-[12px] text-muted" data-testid="fred-notice">
           This product uses the FRED&reg; API but is not endorsed or certified by the Federal Reserve Bank of St. Louis. Macro series: Board of Governors of the Federal Reserve System and U.S. Bureau of Labor Statistics; Organization for Economic Co-operation and Development, Main Economic Indicators; Eurostat, &copy; European Union; European Central Bank. Retrieved from FRED, Federal Reserve Bank of St. Louis.
