@@ -196,6 +196,9 @@ function Instruments({ data }: { data: Data }) {
   );
 }
 
+/** A heatmap cell: stronger shade for a reading further from the other economies'. */
+const tint = (score: number | null) => (score === null || Math.abs(score) < 0.15 ? undefined : score > 0 ? (score >= 0.5 ? "bg-profit-strong" : "bg-profit-soft") : score <= -0.5 ? "bg-loss-strong" : "bg-loss-soft");
+
 /** A market's saved daily scores, once there are at least two. */
 function ScoreHistory({ points }: { points?: { date: string; score: number }[] }) {
   if (!points || points.length < 2) return null;
@@ -239,6 +242,7 @@ function MacroTable({ macro }: { macro: Data["macro"] }) {
   return (
     <section className="mt-6 min-w-0 overflow-x-auto">
       <h3 className="mb-1 text-[13px] font-medium text-muted">Macro, from FRED</h3>
+      <p className="mb-1 text-[12.5px] text-muted">Shaded by how each reading compares with the other economies: green favours the currency, red counts against it.</p>
       <table className="w-full text-[13.5px]">
         <caption className="sr-only">Each economy&rsquo;s interest rate, growth and jobs, and its macro score</caption>
         <thead className="text-left text-[12.5px] text-muted">
@@ -255,7 +259,7 @@ function MacroTable({ macro }: { macro: Data["macro"] }) {
             <tr key={c.key} className="border-b border-line">
               <td className="py-1.5 pr-3 font-medium">{c.key}</td>
               {c.factors.map((f) => (
-                <td key={f.id} className={cx("num whitespace-nowrap py-1.5 pr-3 text-right", f.value === null && "text-[12.5px] text-muted")} title={f.date ? `Latest reading: ${f.date}` : undefined}>
+                <td key={f.id} className={cx("num whitespace-nowrap py-1.5 pr-3 text-right", f.value === null ? "text-[12.5px] text-muted" : tint(f.score))} title={f.date ? `Latest reading: ${f.date}${f.score === null ? "" : `. Against the other economies: ${signed(f.score, 2)}`}` : undefined}>
                   {reading(f.value, units[f.id] ?? "")}
                 </td>
               ))}
