@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui";
-import { CTA_HREF, CTA_LABEL, Wordmark } from "./SiteNav";
+import { CTA_HREF, CTA_LABEL, EARLY_ACCESS_HREF, Wordmark } from "./SiteNav";
 import { useReducedMotion, useScroller } from "./scroll";
 import { useSound } from "./sound";
 import { BRAND } from "@/lib/brand";
@@ -150,7 +150,7 @@ export function SiteFooter() {
         </div>
         {[
           ["Product", [["/platform", "Platform"], ["/features", "Features"], ["/platform#mt5", "MT5, read-only"], ["/platform#technology", "Technology"]]],
-          ["Company", [["/about", "About"], ["/contact", "Contact"], [CTA_HREF, "Early access"]]],
+          ["Company", [["/about", "About"], ["/contact", "Contact"], [EARLY_ACCESS_HREF, "Early access"]]],
           [`${BRAND}`, [["/login", "Sign in"], ["/signup", "Create an account"], ["/forgot-password", "Forgot password"], ["/home", "Home"]]],
         ].map(([title, links]) => (
           <div key={title as string}>

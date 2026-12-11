@@ -26,7 +26,6 @@ export function CtaBand({ title = "See your own trading clearly." }: { title?: s
         <h2 id="cta-band" className="s-display s-h2 max-w-[14ch]" data-reveal="words">{title}</h2>
         <div className="flex flex-wrap gap-3">
           <Link href={CTA_HREF} className="s-btn s-btn-primary">{CTA_LABEL}<Arrow /></Link>
-          <Link href="/login" className="s-btn s-btn-ghost">Sign in</Link>
         </div>
       </div>
     </section>
