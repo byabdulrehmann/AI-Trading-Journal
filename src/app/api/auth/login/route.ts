@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { connection } from "next/server";
 import { clientKey } from "@/lib/server/client-key";
-import { authenticate, clearRateLimit, emailTag, rateCount, rateLimited, startSession } from "@/lib/server/auth";
+import { authenticate, clearRateLimit, emailTag, endSession, rateCount, rateLimited, startSession } from "@/lib/server/auth";
 import { audit } from "@/lib/server/repo/audit";
 import { emails, notify } from "@/lib/server/email";
 import { body, fail, json } from "@/lib/server/http";
@@ -24,6 +24,8 @@ export async function POST(req: Request) {
     return fail("Wrong email or password.", 401);
   }
   await clearRateLimit(key);
+  // Whoever this browser was signed in as before is signed out first: one person per browser session.
+  await endSession();
   const session = await startSession(user.id);
   await audit(user.id, "login.succeeded");
   if (session.newBrowser) await notify(emails.newSignIn(user.email, new Date().toISOString().slice(0, 16).replace("T", " "), session.browser));

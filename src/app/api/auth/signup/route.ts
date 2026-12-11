@@ -1,5 +1,5 @@
 import { clientKey } from "@/lib/server/client-key";
-import { createUser, Credentials, issueRecoveryCode, rateLimited, sendVerification, signupOpen, startSession } from "@/lib/server/auth";
+import { createUser, Credentials, endSession, issueRecoveryCode, rateLimited, sendVerification, signupOpen, startSession } from "@/lib/server/auth";
 import { body, fail, json } from "@/lib/server/http";
 import { ensureDefaultAccount } from "@/lib/server/repo/journal";
 import { updateSettings } from "@/lib/server/repo/settings";
@@ -20,6 +20,8 @@ export async function POST(req: Request) {
   await ensureDefaultAccount(user.id);
   if (data.timeZone && isValidZone(data.timeZone)) await updateSettings(user.id, { timeZone: data.timeZone });
   const recoveryCode = await issueRecoveryCode(user.id);
+  // A browser still signed in as someone else is signed out of that account first.
+  await endSession();
   await startSession(user.id);
   const emailSent = await sendVerification(user);
   // The recovery code is in this response only; the page shows it once.
