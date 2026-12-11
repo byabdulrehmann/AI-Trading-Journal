@@ -7,7 +7,7 @@ import Lenis from "lenis";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { ENTERED_EVENT, hasEntered } from "./boot-scripts";
-import { pagePath, sectionPath } from "@/lib/site-paths";
+import { pagePath, sectionHref, sectionPath } from "@/lib/site-paths";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -105,7 +105,7 @@ export function SmoothScroll({ children }: { children: React.ReactNode }) {
       for (const s of document.querySelectorAll<HTMLElement>("#site-main section[id]")) if (s.getBoundingClientRect().top <= line) current = s;
       const atTop = !current || current.getBoundingClientRect().top + scrollY < 8;
       const page = pagePath(location.pathname);
-      const path = atTop ? page : `${page}/${current!.id}`;
+      const path = atTop ? page : sectionHref(page, current!.id);
       if (path === location.pathname && !location.hash) return;
       written.current = path;
       history.replaceState(null, "", path + location.search);

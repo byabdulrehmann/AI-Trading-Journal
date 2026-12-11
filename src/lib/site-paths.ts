@@ -19,6 +19,10 @@ export function sectionPath(pathname: string): { page: string; section: string }
   return section && !rest.length && SITE_SECTIONS[page]?.includes(section) ? { page: `/${page}`, section } : null;
 }
 
+/** The address for a section of a page: "/home" + "mt5" → "/home/mt5". A section the page doesn't list keeps the page's own path. */
+export const sectionHref = (page: string, section?: string) =>
+  section && SITE_SECTIONS[page.slice(1)]?.includes(section) ? `${page}/${section}` : page;
+
 /** Under a site page (/home, /home/anything): public, so a mistyped section is "not found", not a sign-in screen. */
 export const isSitePath = (pathname: string) => Object.hasOwn(SITE_SECTIONS, pathname.split("/")[1]);
 
