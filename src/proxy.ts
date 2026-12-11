@@ -10,7 +10,7 @@ const allowedHost = (host: string) => LOCAL_HOST.test(host) || EXTRA_HOSTS.has(h
 const HSTS = process.env.APP_HTTPS === "1" ? "max-age=31536000" : null;
 const isDev = process.env.NODE_ENV !== "production";
 
-/** Only scripts carrying this request's nonce run, and what they load ('strict-dynamic'). Nothing from other sites. */
+/** Only scripts carrying this request's nonce run, and what they load ('strict-dynamic'). No scripts from other sites. */
 const policy = (nonce: string) =>
   [
     "default-src 'self'",
@@ -24,6 +24,8 @@ const policy = (nonce: string) =>
     "media-src 'self' blob:",
     // The in-browser model downloads once: weights from Hugging Face, its runtime from WebLLM's GitHub (lib/client/browser-model.ts).
     `connect-src 'self' https://huggingface.co https://*.hf.co https://raw.githubusercontent.com${isDev ? " ws:" : ""}`,
+    // The Market page's TradingView chart, in a sandboxed frame on its own site (lib/market-widgets.ts).
+    "frame-src https://www.tradingview-widget.com",
     "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'self'",

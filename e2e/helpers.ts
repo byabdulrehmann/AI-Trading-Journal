@@ -36,6 +36,8 @@ export const guarded = base.extend<{ guard: Guard }>({
       const problems: string[] = [];
       const watch = (p: Page) => {
         p.on("console", (m) => {
+          // The Market page embeds TradingView's chart in its own frame; what that frame logs is TradingView's, not ours.
+          if (/^https:\/\/([a-z0-9-]+\.)*tradingview(-widget)?\.com\//.test(m.location().url)) return;
           if (m.type() === "error" && !allowed.some((re) => re.test(m.text()))) problems.push(`console: ${m.text()} at ${m.location().url}`);
         });
         p.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
