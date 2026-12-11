@@ -6,6 +6,7 @@ import { api } from "@/lib/client/api";
 import { useApp } from "@/lib/client/app-state";
 import type { Positioning as Data } from "@/lib/server/market/cot";
 import { FACTOR_LABELS } from "@/lib/domain/macro";
+import { carryFor, rankByCarry } from "@/lib/domain/carry";
 import { Sparkline } from "@/components/charts";
 import { Button, Card, CardHeader, Notice, Spinner, cx } from "@/components/ui";
 
@@ -115,6 +116,7 @@ export function Positioning() {
       )}
       {data?.macro.notice && <div className="mt-4"><Notice>{data.macro.notice}</Notice></div>}
       {data && data.macro.currencies.length > 0 && <MacroTable macro={data.macro} />}
+      {data && data.macro.currencies.length > 0 && <CarryTable data={data} />}
       {data && <SurpriseTable surprises={data.surprises} />}
       {data && <PricesTable prices={data.prices} />}
       {data && !data.macro.configured && (
@@ -264,6 +266,46 @@ function MacroTable({ macro }: { macro: Data["macro"] }) {
                 </td>
               ))}
               <td className={cx("num py-1.5 text-right", c.score === null ? "text-muted" : c.score > 0 ? "text-profit" : c.score < 0 ? "text-loss" : undefined)}>{c.score === null ? "none" : signed(c.score, 2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+/** Each pair's policy-rate gap and which side earns it. Shown beside the score, not added to it: rates are already in macro. */
+function CarryTable({ data }: { data: Data }) {
+  const rates = data.macro.currencies.map((c) => {
+    const f = c.factors.find((x) => x.id === "rate");
+    return { key: c.key, rate: f?.value ?? null, date: f?.date ?? null };
+  });
+  const rows = rankByCarry(carryFor(rates, data.pairs.filter((p) => p.quote && !p.base.startsWith("X")).map((p) => p.symbol))).filter((c) => c.diff !== null);
+  if (!rows.length) return null;
+  const pct = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n).toFixed(2)}%`;
+  return (
+    <section className="mt-6 min-w-0 overflow-x-auto">
+      <h3 className="mb-1 text-[13px] font-medium text-muted">Rates and carry, from FRED</h3>
+      <p className="mb-1 text-[12.5px] text-muted">The gap between the two policy rates. Holding the side named earns the gap, before your broker&rsquo;s swap terms. Not added to the score: rates are already in macro.</p>
+      <table className="w-full text-[13.5px]">
+        <caption className="sr-only">Each pair&rsquo;s policy rates, their gap and the side that earns it</caption>
+        <thead className="text-left text-[12.5px] text-muted">
+          <tr className="border-b border-line">
+            <th scope="col" className="py-1.5 pr-3 font-normal">Pair</th>
+            <th scope="col" className="py-1.5 pr-3 text-right font-normal">Base rate</th>
+            <th scope="col" className="py-1.5 pr-3 text-right font-normal">Quote rate</th>
+            <th scope="col" className="py-1.5 pr-3 text-right font-normal">Gap</th>
+            <th scope="col" className="py-1.5 text-right font-normal">Earns carry</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((c) => (
+            <tr key={c.pair} className="border-b border-line" title={c.asOf ? `Older of the two rates: ${c.asOf}` : undefined}>
+              <td className="py-1.5 pr-3 font-medium">{c.pair}</td>
+              <td className="num py-1.5 pr-3 text-right">{pct(c.base!)}</td>
+              <td className="num py-1.5 pr-3 text-right">{pct(c.quote!)}</td>
+              <td className="num py-1.5 pr-3 text-right">{signed(c.diff!, 2)} pt</td>
+              <td className="py-1.5 text-right">{c.side === "none" ? <span className="text-muted">too small</span> : c.side === "long" ? "Long" : "Short"}</td>
             </tr>
           ))}
         </tbody>
