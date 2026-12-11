@@ -290,11 +290,12 @@ function PricesTable({ prices }: { prices: Data["prices"] }) {
       <h3 className="mb-1 text-[13px] font-medium text-muted">Seasonality and trend, from {prices.source ?? "daily prices"}</h3>
       {prices.status === "reading" && <p className="mb-1 text-[12.5px] text-muted">Still reading some pairs&hellip;</p>}
       {prices.notice && <p className="mb-1 text-[12.5px] text-muted">{prices.notice}</p>}
+      {prices.source?.includes("European Central Bank") && <p className="mb-1 text-[12.5px] text-muted">Source for pairs without broker prices: European Central Bank euro reference rates, via Frankfurter. Cross rates are worked out from the euro rates. The ECB publishes them for information, not for trading at.</p>}
       <table className="w-full text-[13.5px]">
-        <caption className="sr-only">Each pair&rsquo;s record in {month} of past years, and its trend</caption>
+        <caption className="sr-only">Each market&rsquo;s record in {month} of past years, and its trend</caption>
         <thead className="text-left text-[12.5px] text-muted">
           <tr className="border-b border-line">
-            <th scope="col" className="py-1.5 pr-3 font-normal">Pair</th>
+            <th scope="col" className="py-1.5 pr-3 font-normal">Market</th>
             <th scope="col" className="py-1.5 pr-3 text-right font-normal">{month}, years up</th>
             <th scope="col" className="py-1.5 pr-3 text-right font-normal">Average</th>
             <th scope="col" className="hidden py-1.5 pr-3 font-normal sm:table-cell">Against its 20, 50, 200-day averages</th>

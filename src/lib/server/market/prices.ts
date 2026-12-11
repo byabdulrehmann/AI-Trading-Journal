@@ -3,6 +3,7 @@ import { seasonality, trend, type DailyClose, type Seasonality, type Trend } fro
 import { priceBars } from "./bars";
 import { marketData } from "./provider";
 import { brokerCloses } from "./user-bars";
+import { ECB_SOURCE, ecbCloses, ecbError } from "./ecb";
 
 /**
  * Daily closes per market: from the user's own broker (user-bars.ts) or, failing that, from the market-data provider: the last price and change, a month of closes, and seasonality
@@ -72,21 +73,23 @@ export function refreshPrices(pairs: string[]): void {
 }
 
 const BROKER = "your broker, through MetaTrader";
-const CONNECT = "Connect MetaTrader under Accounts to see seasonality and trend: the connector sends your broker's daily prices.";
+const CONNECT = "Connect MetaTrader under Accounts to see seasonality and trend for gold, silver and the pairs you trade: the connector sends your broker's daily prices.";
 
 /**
- * Seasonality and trend per market, in the order asked for. This user's own broker bars come first; without them, the
- * site's market-data provider, if it has one. Broker bars are this user's only.
+ * Seasonality and trend per market, in the order asked for. This user's own broker bars come first (they are this
+ * user's only); then the site's market-data provider, if it has one; then the ECB's daily rates, for currency pairs.
  */
 export async function prices(userId: number, order: string[]): Promise<Prices> {
   const provider = marketData();
   const state = provider ? g.__appPrices : undefined;
-  const own = await brokerCloses(userId, order);
+  const [own, ecb] = await Promise.all([brokerCloses(userId, order), ecbCloses(order)]);
+  const used = new Set<string>();
   const now = new Date();
   const pairs = order.flatMap((symbol) => {
-    const closes = own.get(symbol) ?? state?.closes.get(symbol);
+    const [closes, from] = own.has(symbol) ? [own.get(symbol), BROKER] : state?.closes.has(symbol) ? [state.closes.get(symbol), provider!.name] : [ecb.get(symbol), ECB_SOURCE];
     const last = closes?.at(-1);
     if (!closes || !last) return [];
+    used.add(from);
     const before = closes.at(-2)?.c;
     return [{
       symbol,
@@ -98,8 +101,8 @@ export async function prices(userId: number, order: string[]): Promise<Prices> {
       asOf: last.t,
     }];
   });
-  const source = own.size && provider ? `${BROKER}, and ${provider.name} for the rest` : own.size ? BROKER : (provider?.name ?? null);
-  if (!provider) return { status: own.size ? "ready" : "none", source, pairs, notice: pairs.length < order.length ? (own.size ? "Markets your broker doesn't offer have no prices." : CONNECT) : null };
-  if (!state) return { status: "reading", source, pairs, notice: null };
-  return { status: state.running ? "reading" : "ready", source, pairs, notice: state.notice };
+  const source = used.size ? [...used].join(", and ") : null;
+  const missing = pairs.length < order.length ? (own.size ? "Markets your broker doesn't send have no prices." : CONNECT) : null;
+  const reading = provider && (!state || state.running);
+  return { status: reading ? "reading" : pairs.length ? "ready" : "none", source, pairs, notice: (provider && state?.notice) || missing || (pairs.length ? null : await ecbError()) };
 }
