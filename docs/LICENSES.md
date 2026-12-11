@@ -62,6 +62,7 @@ No longer used: OpenVoice's `se_extractor` and with it `whisper-timestamped` (GP
 | Financial Modeling Prep (prices, calendar) | ⚠ Standard plans are personal use only | **Needs FMP's commercial/display licence before launch** |
 | FRED (St. Louis Fed) | FRED terms; some series belong to third parties | Shows FRED's notice; third-party series dropped, OECD and Eurostat series cited as their terms require |
 | CFTC Commitments of Traders | US government work, public domain | |
+| Your broker's daily prices (MetaTrader connector) | The user's own broker data | Kept per user, never shared between users |
 | TradingView chart widget | TradingView's free widget terms; attribution link required | Shows "Chart by TradingView". ⚠ Paid-product use of the free widget not confirmed in writing |
 | DBnomics (inflation, euro-area unemployment) | Each series keeps its original provider's licence (DBnomics legal terms; the aggregate is ODbL) | See "Macro readings via DBnomics" below |
 | Forex Factory | Not licensed for commercial use | Removed |

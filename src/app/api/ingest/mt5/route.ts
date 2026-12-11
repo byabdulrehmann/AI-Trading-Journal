@@ -18,5 +18,5 @@ export async function POST(req: Request) {
   const data = await body(req, IngestBody);
   if (data instanceof Response) return data;
   const r = await ingest(owner.userId, owner.tokenId, data);
-  return json({ ok: true, accountId: r.accountId, dealsNew: r.dealsNew, tradesCreated: r.tradesCreated, tradesUpdated: r.tradesUpdated, note: r.note });
+  return json({ ok: true, accountId: r.accountId, dealsNew: r.dealsNew, tradesCreated: r.tradesCreated, tradesUpdated: r.tradesUpdated, barsKept: r.barsKept, note: r.note });
 }

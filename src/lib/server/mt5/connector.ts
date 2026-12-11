@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { all, insert, now, one, run, tx } from "../db";
 import { audit } from "../repo/audit";
 import { createAccount } from "../repo/journal";
+import { storeBrokerBars } from "../market/user-bars";
 import { applyPayload, ensureConnection, findAccountId, finishJob, startJob, type ApplyResult } from "../repo/mt5";
 import type { IngestBody } from "./payload";
 import type { z } from "zod";
@@ -56,7 +57,7 @@ export async function tokenOwner(token: string): Promise<{ tokenId: number; user
  * One batch from the connector: the account (made the first time it reports), what's open, and history. The same
  * batch twice changes nothing. Only the token's own user's accounts are ever touched.
  */
-export async function ingest(userId: number, tokenId: number, body: z.output<typeof IngestBody>): Promise<ApplyResult & { accountId: number }> {
+export async function ingest(userId: number, tokenId: number, body: z.output<typeof IngestBody>): Promise<ApplyResult & { accountId: number; barsKept: number }> {
   const { payload, server } = body;
   const login = String(payload.account.login);
   const at = now();
@@ -70,8 +71,10 @@ export async function ingest(userId: number, tokenId: number, body: z.output<typ
     await ensureConnection(accountId, login, server);
     const job = await startJob(accountId, at);
     const applied = await applyPayload(userId, accountId, payload, at);
+    // The broker's daily prices for the Market page: this user's only, never shared.
+    const barsKept = payload.bars?.length ? await storeBrokerBars(userId, payload.bars) : 0;
     await finishJob(job, accountId, "ok", applied, applied.note);
     await run("UPDATE connector_tokens SET last_used_at = ? WHERE id = ?", at, tokenId);
-    return { ...applied, accountId };
+    return { ...applied, accountId, barsKept };
   });
 }

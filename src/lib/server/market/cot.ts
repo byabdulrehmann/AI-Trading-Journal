@@ -115,7 +115,7 @@ export async function positioning(userId: number): Promise<Positioning> {
   const now = Date.now();
   const surprises = scoreSurprises(await listEvents(userId, new Date(surpriseSince(now)).toISOString()), CURRENCIES, now);
   const surpriseOf = (k: string) => surprises.find((c) => c.key === k)?.score ?? null;
-  const prices = readPrices(PAIRS);
+  const prices = await readPrices(userId, PAIRS);
   const pricesOf = (p: string) => {
     const found = prices.pairs.find((x) => x.symbol === p);
     return { seasonal: found?.seasonality?.score ?? null, trend: found?.trend.score ?? null };

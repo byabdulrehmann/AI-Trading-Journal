@@ -287,3 +287,35 @@ describe("the server keeps no broker password", () => {
     assert.ok(!/password|cipher|decrypt/i.test(repo));
   });
 });
+
+describe("daily prices from the connector", () => {
+  const DAY = 86_400;
+  const bar = (i: number, c: number): [number, number, number, number, number] => [T0 - (10 - i) * DAY, c, c + 0.01, c - 0.01, c];
+
+  test("bars for the Market page's markets are kept for this user only, and impossible bars and other symbols are skipped", async () => {
+    const r = await send({ server: SERVER, payload: payload({ bars: [
+      { symbol: "XAUUSD.m", rates: [bar(1, 2000), bar(2, 2010), [T0, 2000, 1990, 2005, 2001]] },
+      { symbol: "AAPL", rates: [bar(1, 200)] },
+    ] }, 3001) });
+    assert.equal(r.status, 200);
+    assert.equal((r.body as { barsKept?: number }).barsKept, 2, "the bar with high below low is dropped");
+    const mine = await all<{ symbol: string; close: number }>("SELECT symbol, close FROM user_price_bars WHERE user_id = ? ORDER BY time", userId);
+    assert.deepEqual(mine.map((b) => [b.symbol, b.close]), [["XAUUSD", 2000], ["XAUUSD", 2010]]);
+    assert.equal((await all("SELECT 1 FROM user_price_bars WHERE user_id = ?", otherUserId)).length, 0);
+    // Sent again with a corrected close: updated, not duplicated.
+    await send({ server: SERVER, payload: payload({ bars: [{ symbol: "XAUUSD", rates: [bar(2, 2011)] }] }, 3001) });
+    assert.deepEqual((await all<{ close: number }>("SELECT close FROM user_price_bars WHERE user_id = ? ORDER BY time", userId)).map((b) => b.close), [2000, 2011]);
+    assert.ok((await J.exportAll(userId)).priceBars.length === 2, "in the data export");
+  });
+
+  test("too many bars or a malformed bar refuses the report", async () => {
+    const tooMany = Array.from({ length: 4001 }, (_, i) => bar(i, 1.1));
+    assert.equal((await send({ server: SERVER, payload: payload({ bars: [{ symbol: "EURUSD", rates: tooMany }] }, 3002) })).status, 422);
+    assert.equal((await send({ server: SERVER, payload: { ...payload({}, 3002), bars: [{ symbol: "EURUSD", rates: [[T0, "1.1", 1, 1, 1]] }] } })).status, 422);
+  });
+
+  test("deleting all data removes them", async () => {
+    await J.deleteAllData(userId);
+    assert.equal((await all("SELECT 1 FROM user_price_bars WHERE user_id = ?", userId)).length, 0);
+  });
+});

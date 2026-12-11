@@ -122,7 +122,7 @@ function ConnectorSetup({ onChange }: { onChange: () => void }) {
           </li>
           <li>In MetaTrader, open Tools &gt; Options &gt; Expert Advisors, tick &ldquo;Allow WebRequest for listed URL&rdquo; and add <span className="break-all font-mono text-[12.5px] text-ink">{address}</span>.</li>
           <li>MT4 only: in the Account History tab, right-click and choose All History, so the connector can see your whole history.</li>
-          <li>Drag JournalSync onto any one chart and paste this address and your token. Keep MetaTrader running: the first report brings in your history, then it reports every minute.</li>
+          <li>Drag JournalSync onto any one chart and paste this address and your token. Keep MetaTrader running: the first report brings in your history, then it reports every minute. Once a day it also sends your broker&apos;s daily prices for the Market page&apos;s markets, kept for your account only. Already running an older copy? Download it again to get the daily prices.</li>
         </ol>
 
         {fresh && (

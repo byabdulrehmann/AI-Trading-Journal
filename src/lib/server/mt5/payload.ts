@@ -41,6 +41,8 @@ export const SessionPayload = z.object({
   symbols: z.record(text(32), Spec).refine((s) => Object.keys(s).length <= 300, "Too many symbols"),
   quote_time: id.nullable(),
   utc_now: id,
+  /** Daily bars for the Market page: [time, open, high, low, close], broker time. Optional: older connectors don't send them. */
+  bars: z.array(z.object({ symbol: text(32), rates: z.array(z.tuple([id, n, n, n, n])).max(4000) })).max(4).optional(),
 });
 export type SessionPayload = z.output<typeof SessionPayload>;
 

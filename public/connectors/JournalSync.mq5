@@ -1,7 +1,8 @@
 //+------------------------------------------------------------------+
 //| JournalSync.mq5                                                  |
 //| Sends this MT5 account's closed deals, open positions and        |
-//| balance to your trading journal, once a minute.                  |
+//| balance to your trading journal, once a minute, and once a day   |
+//| the daily prices of the markets on the journal's Market page.    |
 //|                                                                  |
 //| Read-only: it never places, changes or closes a trade, and it    |
 //| never sees or sends any password. It sends only to the address   |
@@ -19,7 +20,7 @@
 //|     trades. Keep MT5 running for it to keep sending.             |
 //+------------------------------------------------------------------+
 #property copyright "Your trading journal"
-#property version   "1.00"
+#property version   "1.10"
 #property description "Sends closed deals, open positions and balance to your trading journal. Read-only."
 
 input string JournalAddress = "https://example.com"; // Journal address, as you open it in the browser
@@ -28,8 +29,16 @@ input string ConnectorToken = "";                     // Connector token from th
 #define BATCH_DEALS   500   // deals per request; history goes in several
 #define MAX_BATCHES   20    // per minute, so a long history arrives over a few minutes
 #define TIMEOUT_MS    15000
+#define BAR_YEARS     11    // daily history sent the first time; later days send only new bars
+#define BARS_PER_SEND 3000  // per symbol and request, under the journal's limit of 4000
+
+// The Market page's markets, as brokers commonly name them. Missing ones are skipped.
+string g_markets[] = {"XAUUSD","GOLD","XAGUSD","SILVER","EURUSD","GBPUSD","USDJPY","USDCHF","USDCAD","AUDUSD","NZDUSD",
+                      "EURGBP","EURJPY","GBPJPY","AUDJPY","US500","SPX500","US100","NAS100","USTEC","US30","DJ30","WS30",
+                      "USOIL","WTI","XTIUSD","BTCUSD"};
 
 string g_cursorName;        // last sent deal time, kept across restarts, per account and journal
+string g_barsPrefix;        // per symbol: time of the last daily bar sent
 
 //+------------------------------------------------------------------+
 //| JSON helpers: plain text only                                    |
@@ -259,12 +268,79 @@ int Report()
   }
 
 //+------------------------------------------------------------------+
+//| Daily prices: the broker's own name for a market, with its        |
+//| suffix ("EURUSD.m"), or "" if the broker doesn't have it.         |
+//+------------------------------------------------------------------+
+string BrokerName(string market)
+  {
+   if(SymbolInfoInteger(market, SYMBOL_EXIST)) return market;
+   for(int i = 0; i < SymbolsTotal(false); i++)
+     {
+      string s = SymbolName(i, false);
+      if(StringFind(s, market) == 0 && StringLen(s) <= StringLen(market) + 4) return s;
+     }
+   return "";
+  }
+
+// One market's new daily bars, finished days only. Returns false only if the journal refused them.
+bool SendBars(string market)
+  {
+   string name = BrokerName(market);
+   if(name == "") return true;
+   string key = g_barsPrefix + name;
+   datetime since = (datetime)(GlobalVariableCheck(key) ? GlobalVariableGet(key) + 1 : TimeCurrent() - BAR_YEARS * 365 * 86400);
+   SymbolSelect(name, true);
+   MqlRates r[];
+   ArraySetAsSeries(r, false);
+   int n = CopyRates(name, PERIOD_D1, since, TimeCurrent(), r);
+   if(n <= 1) return true;                       // nothing new; the last bar is today's, still open
+   n--;
+   for(int from = 0; from < n; from += BARS_PER_SEND)
+     {
+      int to = MathMin(n, from + BARS_PER_SEND);
+      string rates = "";
+      for(int i = from; i < to; i++)
+        {
+         if(rates != "") rates += ",";
+         rates += "[" + I((long)r[i].time) + "," + N(r[i].open) + "," + N(r[i].high) + "," + N(r[i].low) + "," + N(r[i].close) + "]";
+        }
+      string body = "{\"server\":" + J(AccountInfoString(ACCOUNT_SERVER)) +
+                    ",\"payload\":{\"account\":" + AccountJson() +
+                    ",\"positions\":[],\"orders\":[],\"deals\":[],\"history_orders\":[],\"symbols\":{}" +
+                    ",\"quote_time\":" + I((long)TimeCurrent()) +
+                    ",\"utc_now\":" + I((long)TimeGMT()) +
+                    ",\"bars\":[{\"symbol\":" + J(name) + ",\"rates\":[" + rates + "]}]}}";
+      if(!Post(body)) return false;
+      GlobalVariableSet(key, (double)r[to - 1].time);
+     }
+   return true;
+  }
+
+// All markets, once a day.
+void SendAllBars()
+  {
+   string dayKey = g_barsPrefix + "day";
+   double today = (double)(TimeCurrent() / 86400);
+   if(GlobalVariableCheck(dayKey) && GlobalVariableGet(dayKey) == today) return;
+   string done = ";";
+   for(int i = 0; i < ArraySize(g_markets); i++)
+     {
+      string name = BrokerName(g_markets[i]);
+      if(name == "" || StringFind(done, ";" + name + ";") >= 0) continue;
+      done += name + ";";
+      if(!SendBars(g_markets[i])) return;        // try again next minute
+     }
+   GlobalVariableSet(dayKey, today);
+  }
+
+//+------------------------------------------------------------------+
 int OnInit()
   {
    if(StringFind(ConnectorToken, "mt5c_") != 0) { Show("Paste the connector token from the journal into the inputs."); return INIT_PARAMETERS_INCORRECT; }
    if(StringFind(JournalAddress, "https://") != 0 && StringFind(JournalAddress, "http://localhost") != 0) { Show("The journal address must start with https://"); return INIT_PARAMETERS_INCORRECT; }
    // Per account and journal: a second account or journal starts from the beginning of its own history.
    g_cursorName = "JournalSync." + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + "." + IntegerToString(StringLen(JournalAddress)) + "." + StringSubstr(ConnectorToken, StringLen(ConnectorToken) - 6);
+   g_barsPrefix = g_cursorName + ".bars.";
    EventSetTimer(60);
    OnTimer();
    return INIT_SUCCEEDED;
@@ -278,7 +354,9 @@ void OnTimer()
    for(int i = 0; i < MAX_BATCHES; i++)
      {
       int sent = Report();
+      if(sent < 0) return;
       if(sent < BATCH_DEALS) break;
      }
+   SendAllBars();
   }
 //+------------------------------------------------------------------+

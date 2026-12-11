@@ -2,9 +2,10 @@ import "server-only";
 import { seasonality, trend, type DailyClose, type Seasonality, type Trend } from "@/lib/domain/seasonal";
 import { priceBars } from "./bars";
 import { marketData } from "./provider";
+import { brokerCloses } from "./user-bars";
 
 /**
- * Daily closes per pair from the market-data provider: the last price and change, a month of closes, and seasonality
+ * Daily closes per market: from the user's own broker (user-bars.ts) or, failing that, from the market-data provider: the last price and change, a month of closes, and seasonality
  * and trend. The same for every account, so it's read once a day per server, in the background: the page shows what's
  * ready and asks again.
  */
@@ -70,15 +71,20 @@ export function refreshPrices(pairs: string[]): void {
   });
 }
 
-/** What's been read so far, in the order asked for. */
-export function prices(order: string[]): Prices {
+const BROKER = "your broker, through MetaTrader";
+const CONNECT = "Connect MetaTrader under Accounts to see seasonality and trend: the connector sends your broker's daily prices.";
+
+/**
+ * Seasonality and trend per market, in the order asked for. This user's own broker bars come first; without them, the
+ * site's market-data provider, if it has one. Broker bars are this user's only.
+ */
+export async function prices(userId: number, order: string[]): Promise<Prices> {
   const provider = marketData();
-  if (!provider) return { status: "none", source: null, pairs: [], notice: "Prices, seasonality and trend need a market-data provider, which this site doesn't have set up yet." };
-  const state = g.__appPrices;
-  if (!state) return { status: "reading", source: provider.name, pairs: [], notice: null };
+  const state = provider ? g.__appPrices : undefined;
+  const own = await brokerCloses(userId, order);
   const now = new Date();
   const pairs = order.flatMap((symbol) => {
-    const closes = state.closes.get(symbol);
+    const closes = own.get(symbol) ?? state?.closes.get(symbol);
     const last = closes?.at(-1);
     if (!closes || !last) return [];
     const before = closes.at(-2)?.c;
@@ -92,5 +98,8 @@ export function prices(order: string[]): Prices {
       asOf: last.t,
     }];
   });
-  return { status: state.running ? "reading" : "ready", source: provider.name, pairs, notice: state.notice };
+  const source = own.size && provider ? `${BROKER}, and ${provider.name} for the rest` : own.size ? BROKER : (provider?.name ?? null);
+  if (!provider) return { status: own.size ? "ready" : "none", source, pairs, notice: pairs.length < order.length ? (own.size ? "Markets your broker doesn't offer have no prices." : CONNECT) : null };
+  if (!state) return { status: "reading", source, pairs, notice: null };
+  return { status: state.running ? "reading" : "ready", source, pairs, notice: state.notice };
 }
