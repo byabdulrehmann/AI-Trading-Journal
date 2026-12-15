@@ -1,0 +1,190 @@
+# Architecture
+
+The whole product on one page: who uses it, every part that runs, where data lives, the outside services it
+depends on, and who keeps it running. Solid boxes exist in the code today; **dashed boxes are missing** and are
+listed under "Gaps" below.
+
+```mermaid
+flowchart TB
+  %% ---------- People ----------
+  trader(("Trader"))
+  admin(("Administrator<br/>(emails in ADMIN_EMAILS)"))
+
+  %% ---------- Trader's own devices ----------
+  subgraph DEVICES["Trader's devices"]
+    browser["Web app in any browser<br/>PC, phone, tablet"]
+    webllm["In-browser model (optional)<br/>browser-model.ts, WebGPU"]
+    ea["MetaTrader 4/5 add-on<br/>JournalSync.mq5 / .mq4<br/>read-only: trades + daily prices"]
+  end
+
+  %% ---------- Edge ----------
+  caddy["HTTPS proxy<br/>Caddy"]
+  proxy["Request guard<br/>proxy.ts: session check, CSP"]
+
+  %% ---------- App server ----------
+  subgraph APP["App server (Next.js, Docker)"]
+    direction TB
+
+    subgraph JOURNAL["Trade journal"]
+      journalUI["Journal, trade editor, day view<br/>journal/, TradeForm.tsx"]
+      importUI["Import dialog<br/>ImportDialog.tsx"]
+      tradesAPI["Trades API<br/>trades/: edit, bulk, delete, export"]
+      importAPI["Import API + processing<br/>imports/, import/service.ts"]
+      csv["CSV mapping<br/>csv.ts"]
+      ingest["MT5 ingest API<br/>ingest/mt5, mt5/connector.ts"]
+      accountsUI["Accounts + MT5 status<br/>accounts/, mt5/"]
+      journalRepo["Journal repository<br/>repo/journal.ts"]
+      attach["Attachments<br/>attachments.ts, storage.ts"]
+    end
+
+    subgraph ANALYSIS["Analysis and planning"]
+      analytics["Analytics + patterns<br/>analytics/, patterns/"]
+      metrics["Performance metrics<br/>metrics.ts"]
+      calendar["P&L calendar<br/>calendar/"]
+      replay["Trade replay + backtests<br/>replay/, backtest/"]
+      progress["Goals and challenges<br/>progress.ts"]
+      playbooks["Playbooks, routine, reviews<br/>playbooks/, routine/, reviews/"]
+      notebook["Notebook<br/>notes/"]
+      extras["Expenses, missed trades,<br/>tag rules, reconcile"]
+    end
+
+    subgraph MARKET["Market context"]
+      marketUI["Market page<br/>market/, Positioning.tsx"]
+      scores["Scores: COT, macro, carry,<br/>seasonality, trend, top setups<br/>positioning.ts, macro.ts, carry.ts"]
+      history["Score history<br/>score-history.ts"]
+      prices["Prices<br/>prices.ts, user-bars.ts, ecb.ts"]
+      news["News + economic calendar<br/>news/, news.ts, events/"]
+      tv["Live chart (TradingView frame)"]
+    end
+
+    subgraph COACH["AI Coach"]
+      coachUI["Coach chat, memory, model<br/>jarvis/, useJarvisChat.ts"]
+      chatAPI["Chat API<br/>jarvis/chat/route.ts<br/>limits: 30/min, 500/day"]
+      rag["Record retrieval<br/>rag.ts: search + MiniLM"]
+      context["Coach context<br/>context.ts, prompt.ts"]
+      registry["AI providers + keys<br/>registry.ts, key.ts"]
+      voiceAPI["Voice API<br/>voice/, voice.ts"]
+    end
+
+    subgraph PLATFORM["Shared platform"]
+      auth["Sign-in, sessions, recovery<br/>auth.ts"]
+      http["Input checks<br/>http.ts"]
+      settings["User settings<br/>repo/settings.ts"]
+      crypto["Key encryption<br/>crypto.ts"]
+      email["Email<br/>email.ts"]
+      audit["Audit log<br/>repo/audit.ts"]
+      activity["Activity + notifications<br/>activity/, notifications/"]
+      yourdata["Your data: export + delete account<br/>data/, auth/account"]
+      health["Health check<br/>api/health"]
+      errlog["Error log lines<br/>instrumentation.ts"]
+    end
+
+    subgraph ADMINUI["Admin (Settings tabs, admins only)"]
+      adminSignups["New accounts on/off<br/>signups/"]
+      adminKey["Share site AI key on/off"]
+      adminMarket["Market data key (FRED)"]
+      adminVoice["Coach voice approval"]
+      adminEarly["Early-access requests"]
+      adminUsers["Users list: suspend, delete,<br/>reset, usage per user"]
+      adminStatus["System status: database, email,<br/>voice, AI key, market feeds<br/>status.ts, checked every 15 min,<br/>emails admins on change"]
+      adminCost["AI cost: shared-key spend<br/>by day, account, model,<br/>monthly budget + alerts<br/>ai/usage.ts"]
+    end
+  end
+
+  %% ---------- Other workers ----------
+  voice["Voice service (Python)<br/>services/voice/app.py"]
+  db[("Postgres<br/>db.ts, migrations")]
+  bucket[("File bucket (S3 / R2)<br/>uploads, attachments")]
+
+  subgraph OPS["Operations (GitHub)"]
+    ci["CI: lint, types, tests,<br/>image, browser tests<br/>ci.yml"]
+    backup["Nightly encrypted DB backup<br/>+ restore test, 30 days<br/>backup.yml"]
+    voiceci["Voice service build<br/>voice.yml"]
+    uptime["Uptime: UptimeRobot every 5 min<br/>+ monitor.yml every 6 h<br/>(pings /api/health)"]
+    errors["Error tracking: server + signed-in<br/>browsers, grouped, counted,<br/>emailed when new or growing<br/>errors.ts, Settings → Errors"]
+      end
+
+  %% ---------- Outside services ----------
+  subgraph EXT["Outside services"]
+    ai["AI: Anthropic, Gemini, Groq"]
+    data["Market data: CFTC, FRED,<br/>DBnomics, ECB/Frankfurter, FMP"]
+    resend["Resend (email)"]
+    hf["Hugging Face<br/>(in-browser model files)"]
+    tvx["TradingView"]
+  end
+
+  %% ---------- Flows ----------
+  trader --> browser
+  trader --> ea
+  admin --> browser
+  browser --> caddy --> proxy
+  ea -->|"posts trades + bars"| caddy
+  proxy --> journalUI & importUI & accountsUI & analytics & calendar & replay & progress & playbooks & notebook & extras & marketUI & news & coachUI & ADMINUI
+  proxy --> ingest
+
+  importUI --> importAPI --> csv
+  importAPI --> journalRepo
+  importAPI --> attach
+  journalUI --> tradesAPI --> journalRepo
+  ingest --> journalRepo
+  ingest --> prices
+  attach --> bucket
+
+  analytics --> metrics --> journalRepo
+  calendar --> journalRepo
+  replay --> journalRepo
+  replay --> prices
+
+  marketUI --> scores --> prices
+  scores --> history
+  marketUI --> tv --> tvx
+  scores -->|"fetched at most daily"| data
+  news --> data
+
+  coachUI --> chatAPI
+  chatAPI --> rag --> journalRepo
+  chatAPI --> context --> metrics
+  chatAPI --> registry --> ai
+  coachUI -.->|"if chosen"| webllm -.-> hf
+  coachUI --> voiceAPI --> voice
+
+  journalRepo --> db
+  history --> db
+  settings --> db
+  auth --> db
+  audit --> db
+  registry --> crypto
+  auth --> email --> resend
+  yourdata --> db
+  yourdata --> bucket
+
+  ADMINUI --> settings
+  adminStatus -.-> health
+  adminStatus -->|"reads last run (GitHub API)"| backup
+
+  ci -->|"builds image"| APP
+  backup --> db
+  voiceci --> voice
+  uptime --> health
+  errors --> errlog
+
+  classDef missing stroke-dasharray: 5 5,stroke:#b4232a,color:#b4232a;
+```
+
+## Who controls what
+
+| Question | Today | Gap |
+|---|---|---|
+| **Who owns a trader's data?** | The trader. Every record is scoped to their account; they can export it and delete their account (`/api/data`, `/api/auth/account`). Tests check one user never sees another's data. | Nothing written down yet: a data-retention policy (how long deleted accounts stay in backups). |
+| **What can an administrator do?** | Find, suspend, delete and send resets to accounts; turn new sign-ups on or off, share the site's AI key, set the FRED key, approve the coach voice, read early-access requests. Every action is in the audit log. Admins are the emails in `ADMIN_EMAILS`. | — |
+| **Can an admin read a trader's journal?** | No. There is no admin screen for it, which is intentional for private trading history. | Decide the support rule: read access only with the trader's consent, and every such access in the audit log. |
+| **Who checks everything is working?** | CI on every change; nightly backup that also test-restores; the app checks every part every 15 minutes and emails admins when one breaks or recovers; UptimeRobot pings `/api/health` every 5 minutes. Errors on the server and in signed-in browsers are grouped and emailed. | Errors on signed-out pages (website, sign-in) aren't collected. |
+| **Who pays for and limits AI use?** | Per-account caps on the shared key: 30 messages a minute, 500 a day. *Settings → AI cost* shows the estimated spend by day, account and model, and emails admins at 80% and 100% of a monthly budget. | Nothing stops spending at the budget: it only alerts. |
+
+## Gaps (dashed in the diagram)
+
+Built: the users list, the system status page (which also watches the market-data feeds), the AI cost view, and uptime
+monitoring, server error tracking, the nightly backup's result on the status page, and the AI budget alert, and browser errors from signed-in users. Nothing from the original list is missing.
+
+Known limits: errors on the signed-out pages (website, sign-in) aren't collected, so nobody can flood the
+table anonymously; and spending on the shared AI key is alerted, never stopped.
