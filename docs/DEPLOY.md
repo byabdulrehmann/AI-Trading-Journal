@@ -47,9 +47,22 @@ GitHub Actions secrets. Never in git, chat, tickets or screenshots.
    docker compose --profile https up -d --build      # add --profile voice for the coach's voice
    ```
 4. **Check**: `curl https://<domain>/api/health` answers `{"ok":true}`. Sign up with an address in `ADMIN_EMAILS`.
-5. **Uptime**: point a free monitor (UptimeRobot, Better Stack…) at `/api/health`, alerting you by email.
+5. **Uptime and alerts**:
+   - The app checks itself every 15 minutes: database, email, voice, AI key and every market-data feed (refreshing
+     the feeds as it goes). It emails everyone in `ADMIN_EMAILS` once when a part stops working and once when it works
+     again. Every check is under *Settings → System status*. Nothing to set up beyond `ADMIN_EMAILS` and email.
+   - Whether the whole site is up has to be watched from outside, because a stopped server can't send email. Make a
+     free [UptimeRobot](https://uptimerobot.com) account (its free plan allows commercial use) and add one monitor:
+     type **HTTP(s)**, URL `https://<domain>/api/health`, every **5 minutes**, alert by email to every administrator.
+     `/api/health` answers 503 when the database is unreachable, so that counts as down too.
+   - As a backstop in case the uptime service itself stops, add the repository secret `MONITOR_URL`
+     (`https://<domain>`): the *Monitor* workflow pings the site every 6 hours, and GitHub emails you if it fails.
 6. **Backups**: add `BACKUP_DATABASE_URL` and `BACKUP_PASSPHRASE` as repository secrets, run
    *Actions → Database backup → Run workflow* once, and confirm it ends green with your row counts.
+   To see each night's result under *Settings → System status*, and be emailed when one fails or none ran for 36
+   hours: on GitHub, *Settings → Developer settings → Fine-grained tokens*, make a token for this repository only with
+   **Actions: Read-only** and nothing else, and put it in `.env` as `GITHUB_STATUS_TOKEN`, with
+   `GITHUB_REPOSITORY=<owner>/<repository>`. Restart the app.
 
 ## Shipping a change
 
@@ -71,7 +84,8 @@ Tag each production release (`git tag v1.2.0 && git push --tags`) so there's alw
 
 - Server errors are one JSON line each on the app's output (`docker compose logs app`): time, route, error and the
   digest shown on the user's error page. They never contain query strings, headers, cookies or bodies.
-- `/api/health` answers 503 when the database is unreachable; Docker's health check and the uptime monitor use it.
+- `/api/health` answers 503 when the database is unreachable; the uptime service and the Monitor workflow use it.
+- The scheduled status check logs `[status] scheduled check failed: …` when a round fails; the next round tries again.
 - Sentry or another error service can be added later through `onRequestError` in `src/instrumentation.ts`.
 
 ## Backups and restoring
@@ -96,6 +110,7 @@ Tag each production release (`git tag v1.2.0 && git push --tags`) so there's alw
 | R2 token, Resend key, market-data key, `VOICE_SERVICE_TOKEN` | Create the new one, update `.env`, restart, delete the old one | None |
 | `ENCRYPTION_KEY` | Only if it leaked: new key in `.env`, restart | Every stored user API key becomes unreadable: users enter theirs again |
 | `BACKUP_PASSPHRASE` | New secret | Older backups still need the old passphrase: keep it until they expire |
+| `GITHUB_STATUS_TOKEN` | Make a new fine-grained token, update `.env`, restart, delete the old one. It expires: GitHub emails you first | Until then the backup row says GitHub refused the token |
 
 After a suspected leak: rotate first, then look for how it happened.
 

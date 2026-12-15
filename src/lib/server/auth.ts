@@ -15,6 +15,8 @@ export interface User {
   /** Named in ADMIN_EMAILS: runs the site (who may sign up, shared keys, early-access requests). */
   isAdmin: boolean;
   emailVerified: boolean;
+  /** An administrator suspended the account: it can't sign in, and its sessions and connector are refused. */
+  suspended: boolean;
 }
 
 export const COOKIE = "jarvis_session";
@@ -75,7 +77,7 @@ type Row = Record<string, unknown>;
 /** From ADMIN_EMAILS, comma separated. */
 const adminEmails = () => new Set((process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
 export const isAdminEmail = (email: string) => adminEmails().has(email.toLowerCase());
-const toUser = (r: Row): User => ({ id: r.id as number, email: r.email as string, name: r.name as string, isAdmin: isAdminEmail(r.email as string), emailVerified: !!r.email_verified_at });
+const toUser = (r: Row): User => ({ id: r.id as number, email: r.email as string, name: r.name as string, isAdmin: isAdminEmail(r.email as string), emailVerified: !!r.email_verified_at, suspended: !!r.suspended_at });
 
 export const userCount = async () => ((await one("SELECT COUNT(*) AS n FROM users")) as { n: number }).n;
 
@@ -86,7 +88,7 @@ export async function createUser(email: string, password: string, name: string):
     if ((await one("SELECT 1 FROM users WHERE lower(email) = lower(?)", email))) return "taken";
     const id = await insert("INSERT INTO users (email, name, password_hash, created_at) VALUES (?, ?, ?, ?)", email, name, hash, now());
     await audit(id, "user.created", "user", id);
-    return { id, email, name, isAdmin: isAdminEmail(email), emailVerified: false };
+    return { id, email, name, isAdmin: isAdminEmail(email), emailVerified: false, suspended: false };
   }).catch((err) => {
     // Two signups for one email at the same moment: the unique index stops the second.
     if ((err as { code?: string }).code === "23505") return "taken" as const;
@@ -167,7 +169,7 @@ export async function currentUser(): Promise<User | null> {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const hash = hashToken(token);
-  const row = (await one("SELECT u.*, s.created_at AS session_created, s.expires_at AS session_expires FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?", hash, now())) as Row | undefined;
+  const row = (await one("SELECT u.*, s.created_at AS session_created, s.expires_at AS session_expires FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended_at IS NULL", hash, now())) as Row | undefined;
   if (!row) return null;
   const deadline = nextDeadline(row.session_created as string, row.session_expires as string, Date.now());
   if (deadline) (await run("UPDATE sessions SET expires_at = ? WHERE token_hash = ?", deadline, hash));

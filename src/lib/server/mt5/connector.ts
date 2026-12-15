@@ -49,7 +49,7 @@ export async function revokeToken(userId: number, id: number): Promise<boolean> 
 /** The live token's owner, or null. A malformed value isn't even looked up. */
 export async function tokenOwner(token: string): Promise<{ tokenId: number; userId: number } | null> {
   if (!token.startsWith(PREFIX) || token.length > 100) return null;
-  const r = await one<{ id: number; user_id: number }>("SELECT id, user_id FROM connector_tokens WHERE token_hash = ? AND revoked_at IS NULL", hash(token));
+  const r = await one<{ id: number; user_id: number }>("SELECT t.id, t.user_id FROM connector_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.revoked_at IS NULL AND u.suspended_at IS NULL", hash(token));
   return r ? { tokenId: r.id, userId: r.user_id } : null;
 }
 

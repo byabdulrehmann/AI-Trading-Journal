@@ -92,4 +92,37 @@ export const emails = {
     subject: `Your ${BRAND} account was deleted`,
     text: `Your account and everything in it were permanently deleted, as you asked. This can't be undone.${sign}`,
   }),
+  accountDeletedByAdmin: (to: string): Email => ({
+    to,
+    subject: `Your ${BRAND} account was deleted`,
+    text: `An administrator permanently deleted your account and everything in it. This can't be undone. If you think this was a mistake, reply to this email.${sign}`,
+  }),
+  aiBudget: (to: string, spent: number, budget: number, level: number): Email => ({
+    to,
+    subject: level >= 1 ? `${BRAND}: the shared AI key is over this month's budget` : `${BRAND}: the shared AI key has used ${Math.round(level * 100)}% of this month's budget`,
+    text: [
+      `Estimated spend on the shared Anthropic key this month: $${spent.toFixed(2)} of a $${budget.toFixed(2)} budget.`,
+      "The key keeps working: nothing is stopped. To spend less, stop sharing the key, or lower the per-account limits.",
+      "",
+      `See who and what drives it under Settings, AI cost: ${appLink("/settings#ai-cost")}`,
+    ].join("\n") + sign,
+  }),
+  newErrors: (to: string, groups: { kind: string; route: string; name: string; message: string; count: number; isNew: boolean }[]): Email => ({
+    to,
+    subject: `${BRAND}: ${groups.length} error${groups.length === 1 ? "" : "s"} to look at`,
+    text: [
+      ...groups.map((g) => `- ${g.isNew ? "New" : `Now ${g.count.toLocaleString("en-US")} times`}: ${g.name} on ${g.route}${g.kind === "browser" ? " (in the browser)" : ""}\n  ${g.message.slice(0, 200)}`),
+      "",
+      `See them all, and mark them fixed, under Settings, Errors: ${appLink("/settings#errors")}`,
+    ].join("\n") + sign,
+  }),
+  statusChanged: (to: string, broken: { label: string; detail: string }[], recovered: { label: string }[]): Email => ({
+    to,
+    subject: broken.length ? `${BRAND}: ${broken.map((c) => c.label).join(", ")} not working` : `${BRAND}: ${recovered.map((c) => c.label).join(", ")} working again`,
+    text: [
+      ...(broken.length ? ["Not working:", ...broken.map((c) => `- ${c.label}: ${c.detail}`), ""] : []),
+      ...(recovered.length ? ["Working again:", ...recovered.map((c) => `- ${c.label}`), ""] : []),
+      `See every check under Settings, System status: ${appLink("/settings#status")}`,
+    ].join("\n") + sign,
+  }),
 };

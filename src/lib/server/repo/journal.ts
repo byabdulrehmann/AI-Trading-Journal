@@ -716,6 +716,7 @@ export async function exportAll(userId: number) {
     tagRules: await byUser("tag_rules"),
     tagRuleHits: (await all("SELECT h.* FROM tag_rule_hits h JOIN tag_rules r ON r.id = h.rule_id WHERE r.user_id = ?", userId)),
     aiReviews: await byUser("ai_reviews"),
+    aiUsage: await byUser("ai_usage"),
   };
 }
 

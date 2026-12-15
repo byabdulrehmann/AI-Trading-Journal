@@ -5,19 +5,21 @@ import type { Instrumentation } from "next";
  * cookies or body: those can carry tokens and personal data. The digest matches the one the user's error page shows.
  */
 export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {
-  console.error(
-    JSON.stringify({
-      level: "error",
-      time: new Date().toISOString(),
-      method: request.method,
-      path: request.path.split("?")[0],
-      route: context.routePath,
-      kind: context.routeType,
-      error: err instanceof Error ? err.name : "unknown",
-      message: err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
-      digest: typeof err === "object" && err !== null && "digest" in err ? String(err.digest) : undefined,
-    }),
-  );
+  const line = {
+    level: "error",
+    time: new Date().toISOString(),
+    method: request.method,
+    path: request.path.split("?")[0],
+    route: context.routePath,
+    kind: context.routeType,
+    error: err instanceof Error ? err.name : "unknown",
+    message: err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
+    digest: typeof err === "object" && err !== null && "digest" in err ? String(err.digest) : undefined,
+  };
+  console.error(JSON.stringify(line));
+  // Grouped and counted for the administrators' Errors section and alerts.
+  if (process.env.NEXT_RUNTIME === "nodejs")
+    await (await import("@/lib/server/errors")).recordError({ route: line.route, kind: line.kind, name: line.error, message: line.message, digest: line.digest });
 };
 
 /** Checks production config and opens the database at startup. */
@@ -33,4 +35,6 @@ export async function register() {
   }
   // Connects and applies migrations before the first request, so a bad DATABASE_URL stops the deploy and nobody waits on it.
   await (await import("@/lib/server/db")).one("SELECT 1");
+  // Refreshes market data and emails the administrators when a part breaks; not in development, where nobody reads the mail.
+  if (process.env.NODE_ENV === "production") (await import("@/lib/server/status")).startScheduledChecks();
 }

@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { currentAiKey } from "../key";
+import { recordUsage, type Usage } from "../usage";
 import { ProviderError, type JarvisProvider, type ModelInfo, type StreamRequest } from "../types";
 
 /**
@@ -86,8 +87,28 @@ export const anthropicProvider: JarvisProvider = {
         },
         { signal: req.signal },
       );
-      for await (const event of stream) {
-        if (event.type === "content_block_delta" && event.delta.type === "text_delta") yield event.delta.text;
+      // Usage arrives at the start (input) and end (output); keep the latest, so a reply stopped part-way is still counted.
+      let model = req.model;
+      let usage: Usage | null = null;
+      try {
+        for await (const event of stream) {
+          if (event.type === "message_start") {
+            model = event.message.model || req.model;
+            usage = event.message.usage;
+          } else if (event.type === "message_delta" && usage) {
+            // Counts here are running totals; a missing one keeps what message_start said.
+            const d = event.usage;
+            usage = {
+              input_tokens: d.input_tokens ?? usage.input_tokens,
+              output_tokens: d.output_tokens ?? usage.output_tokens,
+              cache_read_input_tokens: d.cache_read_input_tokens ?? usage.cache_read_input_tokens,
+              cache_creation_input_tokens: d.cache_creation_input_tokens ?? usage.cache_creation_input_tokens,
+            };
+          }
+          else if (event.type === "content_block_delta" && event.delta.type === "text_delta") yield event.delta.text;
+        }
+      } finally {
+        if (usage) await recordUsage(model, usage);
       }
       const final = await stream.finalMessage();
       if (final.stop_reason === "refusal")

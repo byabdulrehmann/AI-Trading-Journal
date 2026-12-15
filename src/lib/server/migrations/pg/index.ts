@@ -4,6 +4,9 @@ import marketData from "./003_market_data";
 import mt5Connector from "./004_mt5_connector";
 import foreignKeyIndexes from "./005_foreign_key_indexes";
 import marketContext from "./006_market_context";
+import suspendedUsers from "./007_suspended_users";
+import aiUsage from "./008_ai_usage";
+import errorGroups from "./009_error_groups";
 
 /** Applied in order, each once, recorded in schema_migrations. */
 export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
@@ -13,4 +16,7 @@ export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
   { version: 4, name: "mt5 connector", sql: mt5Connector },
   { version: 5, name: "foreign key indexes", sql: foreignKeyIndexes },
   { version: 6, name: "market context", sql: marketContext },
+  { version: 7, name: "suspended users", sql: suspendedUsers },
+  { version: 8, name: "ai usage", sql: aiUsage },
+  { version: 9, name: "error groups", sql: errorGroups },
 ];

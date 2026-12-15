@@ -23,6 +23,8 @@ export async function POST(req: Request) {
     await audit(null, "login.failed", undefined, undefined, { email: emailTag(data.email) });
     return fail("Wrong email or password.", 401);
   }
+  // Only reached with the right password, so saying so reveals nothing a guesser could use.
+  if (user.suspended) return fail("This account is suspended. Contact support to find out why.", 403);
   await clearRateLimit(key);
   // Whoever this browser was signed in as before is signed out first: one person per browser session.
   await endSession();

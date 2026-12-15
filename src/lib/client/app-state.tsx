@@ -9,6 +9,7 @@ import { isValidZone } from "@/lib/domain/zone";
 import { forgetFilters } from "./filters";
 import { isSitePath, pagePath } from "@/lib/site-paths";
 import type { SettingsPatch } from "@/lib/server/repo/settings";
+import { reportBrowserErrors } from "./report-errors";
 
 export interface Toast {
   id: number;
@@ -135,6 +136,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }, onLoadError);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per page load, wherever it started
   }, []);
+
+  // Errors in the page go to the administrators' Errors section, for signed-in users only.
+  const signedIn = !!user;
+  useEffect(() => (signedIn ? reportBrowserErrors() : undefined), [signedIn]);
 
   // During render, so children format with the right zone on the render that first has it.
   setDisplayZone(settings?.timeZone);

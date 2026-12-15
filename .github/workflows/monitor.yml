@@ -1,0 +1,25 @@
+# A backstop for the uptime service: every 6 hours, does the site answer at all?
+# The uptime service (UptimeRobot, docs/DEPLOY.md) is the real watch, every 5 minutes. This only catches the case
+# where that service itself stopped watching. A failed run makes GitHub email whoever last changed this file.
+# Every 6 hours keeps it near 120 billed minutes a month: private repositories get 2,000 free, each run rounded up to a minute.
+# Needs one repository secret (Settings → Secrets and variables → Actions):
+#   MONITOR_URL   the site's address, e.g. https://app.example.com
+# Until it exists, the run says so and stops.
+name: Monitor
+on:
+  schedule: [{ cron: "23 */6 * * *" }]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      URL: ${{ secrets.MONITOR_URL }}
+    steps:
+      - name: Site answers
+        run: |
+          if [ -z "$URL" ]; then echo "::warning::MONITOR_URL is not set, so nothing was checked."; exit 0; fi
+          curl --fail --silent --show-error --max-time 20 --retry 2 --retry-delay 10 "$URL/api/health"

@@ -127,7 +127,7 @@ export default function SettingsPage() {
     <>
       <PageHeader title="Settings" description="Preferences, privacy and your data." />
       <nav aria-label="Settings sections" className="mb-5 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-        {[["profile", "Profile"], ["defaults", "Trading defaults"], ["password", "Password"], ["recovery", "Recovery code"], ["sessions", "Signed-in browsers"], ["accounts", "Accounts"], ["autotags", "Auto-tags"], ["jarvis", "AI Coach"], ["free-ai-keys", "Free AI keys"], ["ai-key", "Anthropic key"], ["privacy", "Privacy"], ["data", "Your data"], ...(user?.isAdmin ? [["signups", "New accounts"], ["market-data", "Market data"], ["coach-voice", "Coach voice"], ["early-access", "Early access"]] : [])].map(([id, l]) => (
+        {[["profile", "Profile"], ["defaults", "Trading defaults"], ["password", "Password"], ["recovery", "Recovery code"], ["sessions", "Signed-in browsers"], ["accounts", "Accounts"], ["autotags", "Auto-tags"], ["jarvis", "AI Coach"], ["free-ai-keys", "Free AI keys"], ["ai-key", "Anthropic key"], ["privacy", "Privacy"], ["data", "Your data"], ...(user?.isAdmin ? [["status", "System status"], ["ai-cost", "AI cost"], ["errors", "Errors"], ["users", "Users"], ["signups", "New accounts"], ["market-data", "Market data"], ["coach-voice", "Coach voice"], ["early-access", "Early access"]] : [])].map(([id, l]) => (
           <a key={id} href={`#${id}`} className="py-1 text-ink-soft underline-offset-2 hover:text-ink hover:underline pointer-coarse:py-3">{l}</a>
         ))}
       </nav>
@@ -174,6 +174,10 @@ export default function SettingsPage() {
       <AiKey isAdmin={!!user?.isAdmin} />
       <Privacy />
       <DataControls />
+      {user?.isAdmin && <SystemStatus />}
+      {user?.isAdmin && <AiCost />}
+      {user?.isAdmin && <ServerErrors />}
+      {user?.isAdmin && <Users />}
       {user?.isAdmin && <Signups />}
       {user?.isAdmin && <FredKey />}
       {user?.isAdmin && <CoachVoice />}
@@ -924,6 +928,347 @@ function CoachVoice() {
             <Button size="sm" disabled={!file || !consent || !!busy} onClick={() => void upload()}>{busy === "upload" ? "Saving" : "Save the recording"}</Button>
           </div>
           {error && <p role="alert" className="border-l-2 border-loss bg-loss-soft px-3 py-2 text-[13px]">{error}</p>}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+type CheckState = "ok" | "warn" | "down" | "off";
+const CHECK_BADGE: Record<CheckState, { tone: "profit" | "warn" | "loss" | "neutral"; label: string }> = {
+  ok: { tone: "profit", label: "Working" },
+  warn: { tone: "warn", label: "Needs a look" },
+  down: { tone: "loss", label: "Not working" },
+  off: { tone: "neutral", label: "Not set up" },
+};
+
+/** Administrators only: whether each part of the site works, and whether the scheduled check that emails them is running. */
+function SystemStatus() {
+  const { data, error, loading, reload } = useFetch<{ checks: { id: string; label: string; state: CheckState; detail: string; at?: string | null }[]; lastScheduledRun: string | null; scheduledLate: boolean; scheduled: boolean }>("/api/admin/status");
+  const late = data?.scheduledLate;
+  return (
+    <Section
+      id="status"
+      title="System status"
+      description="Each part of the site, checked now. The scheduled check refreshes the market data and emails every administrator when a part stops or starts working again."
+    >
+      {error && !data && <p className="text-[13.5px] text-loss">{error}</p>}
+      {data && (
+        <>
+          <ul className={cx("divide-y divide-line", loading && "opacity-60")} data-testid="system-status">
+            {data.checks.map((c) => (
+              <li key={c.id} className="flex items-start justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-[14px] font-medium text-ink">{c.label}</p>
+                  <p className="text-[13px] text-ink-soft">{c.detail}{c.at && <span className="num text-muted"> · Last data {dateTime(c.at)}</span>}</p>
+                </div>
+                <span className="shrink-0"><Badge tone={CHECK_BADGE[c.state].tone}>{CHECK_BADGE[c.state].label}</Badge></span>
+              </li>
+            ))}
+          </ul>
+          {!data.scheduled ? (
+            <Notice tone="info">{"The scheduled check runs only in production, so nothing here emails you. Whether the whole site is up is watched by the uptime service (docs/DEPLOY.md)."}</Notice>
+          ) : !data.lastScheduledRun ? (
+            <Notice tone="warn">{"The scheduled check hasn't run yet."}</Notice>
+          ) : (
+            <p className={cx("num text-[13px]", late ? "text-loss" : "text-muted")}>
+              Scheduled check last ran {dateTime(data.lastScheduledRun)}.{late && " That\u2019s over an hour ago: check the app\u2019s log for [status] errors."}
+            </p>
+          )}
+          <div><Button size="sm" variant="ghost" onClick={reload}>Check again</Button></div>
+        </>
+      )}
+    </Section>
+  );
+}
+
+interface CostRow { requests: number; inputTokens: number; outputTokens: number; costUsd: number; unpriced: number }
+const usd = (n: number) => (n > 0 && n < 0.01 ? "<$0.01" : money(n));
+const tokens = (n: number) => n.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 });
+const REPLY_SOURCE: Record<string, string> = { anthropic: "Anthropic (shared or own key)", gemini: "Gemini (own free key)", groq: "Groq (own free key)", browser: "In-browser model", kestrel: `Answered by ${BRAND} itself` };
+
+/** The monthly budget for the shared key: administrators are emailed at 80% and 100% of it. Nothing is stopped. */
+function AiBudget({ budget, spent, reload }: { budget: number | null; spent: number; reload: () => void }) {
+  const { toast } = useApp();
+  const [value, setValue] = useState(budget ? String(budget) : "");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async (budgetUsd: number | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/api/admin/ai-cost", { method: "PUT", json: { budgetUsd } });
+      if (budgetUsd === null) setValue("");
+      toast({ message: budgetUsd === null ? "Budget removed." : "Budget saved.", tone: "success" });
+      reload();
+    } catch (err) {
+      setError(fieldErrors(err).budgetUsd ?? (err instanceof Error ? err.message : "Couldn't save the budget."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const used = budget ? spent / budget : 0;
+  return (
+    <div className="space-y-2">
+      {budget && (
+        <div>
+          <p className={cx("num text-[13px]", used >= 1 ? "text-loss" : used >= 0.8 ? "text-warn" : "text-ink-soft")}>
+            {usd(spent)} of a {money(budget)} monthly budget ({Math.round(used * 100)}%){used >= 1 ? ": over budget" : ""}
+          </p>
+          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Budget used this month" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(used * 100))}>
+            <div className={cx("h-full rounded-full", used >= 1 ? "bg-loss" : used >= 0.8 ? "bg-warn" : "bg-accent")} style={{ width: `${Math.min(100, used * 100)}%` }} />
+          </div>
+        </div>
+      )}
+      <form onSubmit={(e) => (e.preventDefault(), void save(Number(value)))} className="grid gap-3 sm:grid-cols-[minmax(0,12rem)_auto_auto] sm:items-end">
+        <Field label="Monthly budget (US$)" hint="Every administrator is emailed at 80% and 100%. The key keeps working." error={error ?? undefined}>
+          {(p) => <input {...p} type="number" inputMode="decimal" min="0.01" step="0.01" className={inputClass} value={value} onChange={(e) => setValue(e.target.value)} required />}
+        </Field>
+        <Button type="submit" disabled={busy}>Save budget</Button>
+        {budget && <Button type="button" variant="ghost" disabled={busy} onClick={() => save(null)}>Remove</Button>}
+      </form>
+    </div>
+  );
+}
+
+/** Administrators only: what the shared Anthropic key costs, and who and what drives it. */
+function AiCost() {
+  const { data, error, reload } = useFetch<{ thisMonth: CostRow; lastMonth: CostRow; days: ({ day: string } & CostRow)[]; users: ({ userId: number | null; email: string | null } & CostRow)[]; models: ({ model: string } & CostRow)[]; replies: { provider: string; count: number }[]; budgetUsd: number | null; sharedKey: boolean }>("/api/admin/ai-cost");
+  const peak = Math.max(0, ...(data?.days.map((d) => d.costUsd) ?? []));
+  const table = "w-full text-[13px] [&_td]:py-1.5 [&_th]:pb-1 [&_th]:text-left [&_th]:font-medium [&_th]:text-muted [&_td:not(:first-child)]:text-right [&_th:not(:first-child)]:text-right";
+  return (
+    <Section
+      id="ai-cost"
+      title="AI cost"
+      description="What the shared Anthropic key costs, estimated from Anthropic's list prices. Your Anthropic console bill is the exact figure. Users' own keys, free keys and the in-browser model cost the site nothing."
+    >
+      {error && !data && <p className="text-[13.5px] text-loss">{error}</p>}
+      {data && (
+        <div className="space-y-5" data-testid="ai-cost">
+          {!data.sharedKey && <Notice tone="info">{"No shared key: ANTHROPIC_API_KEY isn't set, so the site pays for no AI use."}</Notice>}
+          <div className="grid grid-cols-2 gap-3">
+            {([["This month so far", data.thisMonth], ["Last month", data.lastMonth]] as const).map(([label, r]) => (
+              <div key={label} className="rounded-lg border border-line p-3">
+                <p className="text-[12.5px] text-muted">{label}</p>
+                <p className="num text-[20px] font-semibold text-ink">{usd(r.costUsd)}</p>
+                <p className="num text-[12.5px] text-ink-soft">{r.requests.toLocaleString("en-US")} requests · {tokens(r.inputTokens)} in · {tokens(r.outputTokens)} out</p>
+              </div>
+            ))}
+          </div>
+          <AiBudget budget={data.budgetUsd} spent={data.thisMonth.costUsd} reload={reload} />
+          {data.thisMonth.unpriced + data.lastMonth.unpriced > 0 && <Notice tone="warn">{"Some requests used a model with no known price and aren't in these totals. Add it to the price list in src/lib/server/ai/usage.ts."}</Notice>}
+
+          {data.days.length > 0 && (
+            <div>
+              <p className="mb-1.5 text-[13px] font-medium text-ink">Last 30 days</p>
+              <ol className="flex h-16 items-end gap-0.5" aria-label="Estimated cost per day, last 30 days">
+                {data.days.map((d) => (
+                  <li key={d.day} className="flex-1" title={`${d.day}: ${usd(d.costUsd)}, ${d.requests} requests`}>
+                    <span className="sr-only">{d.day}: {usd(d.costUsd)}, {d.requests} requests</span>
+                    <div className="rounded-t-sm bg-accent" style={{ height: `${peak ? Math.max(4, (d.costUsd / peak) * 64) : 4}px` }} aria-hidden />
+                  </li>
+                ))}
+              </ol>
+              <p className="num mt-1 flex justify-between text-[12px] text-muted"><span>{data.days[0].day}</span><span>{data.days.at(-1)!.day}</span></p>
+            </div>
+          )}
+
+          {data.users.length > 0 && (
+            <table className={table}>
+              <caption className="pb-1.5 text-left text-[13px] font-medium text-ink">By account, this month</caption>
+              <thead><tr><th>Account</th><th>Requests</th><th>Tokens out</th><th>Cost</th></tr></thead>
+              <tbody className="num">
+                {data.users.map((u) => (
+                  <tr key={u.userId ?? "deleted"} className="border-t border-line">
+                    <td className="max-w-0 truncate text-ink">{u.email ?? <span className="text-muted">Deleted account</span>}</td>
+                    <td>{u.requests}</td><td>{tokens(u.outputTokens)}</td><td>{usd(u.costUsd)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {data.models.length > 0 && (
+            <table className={table}>
+              <caption className="pb-1.5 text-left text-[13px] font-medium text-ink">By model, this month</caption>
+              <thead><tr><th>Model</th><th>Requests</th><th>Tokens out</th><th>Cost</th></tr></thead>
+              <tbody className="num">
+                {data.models.map((m) => (
+                  <tr key={m.model} className="border-t border-line">
+                    <td className="text-ink">{m.model}</td><td>{m.requests}</td><td>{tokens(m.outputTokens)}</td><td>{m.unpriced ? "No price" : usd(m.costUsd)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          <div>
+            <p className="mb-1 text-[13px] font-medium text-ink">Coach replies this month, by where they came from</p>
+            {data.replies.length === 0 ? (
+              <p className="text-[13px] text-muted">No replies yet this month.</p>
+            ) : (
+              <ul className="space-y-0.5 text-[13px] text-ink-soft">
+                {data.replies.map((r) => <li key={r.provider} className="flex justify-between"><span>{REPLY_SOURCE[r.provider] ?? r.provider}</span><span className="num">{r.count.toLocaleString("en-US")}</span></li>)}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+interface ErrorGroup { id: number; route: string; kind: string; name: string; message: string; lastDigest: string | null; count: number; firstSeen: string; lastSeen: string; resolvedAt: string | null }
+
+/** Administrators only: server errors grouped by kind. New ones are emailed by the scheduled check. */
+function ServerErrors() {
+  const { toast } = useApp();
+  const { data, error, reload } = useFetch<{ open: ErrorGroup[]; resolved: ErrorGroup[] }>("/api/admin/errors");
+  const [busy, setBusy] = useState<number | null>(null);
+  const resolve = async (id: number) => {
+    setBusy(id);
+    try {
+      await api(`/api/admin/errors/${id}`, { method: "PATCH" });
+      reload();
+    } catch (err) {
+      toast({ message: err instanceof Error ? err.message : "Couldn't mark it fixed.", tone: "error" });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const row = (g: ErrorGroup, open: boolean) => (
+    <li key={g.id} className="py-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[14px] font-medium text-ink">
+            {g.kind === "browser" && <><Badge tone="info">Browser</Badge>{" "}</>}
+            {g.name} <span className="font-normal text-ink-soft">on</span> <span className="num break-all">{g.route}</span>
+          </p>
+          <p className="mt-0.5 break-words font-mono text-[12.5px] text-ink-soft">{g.message || "No message"}</p>
+          <p className="num mt-1 text-[12.5px] text-muted">
+            {g.count.toLocaleString("en-US")} time{g.count === 1 ? "" : "s"} · First {dateTime(g.firstSeen)} · Last {dateTime(g.lastSeen)}
+            {g.lastDigest && <> · Log digest {g.lastDigest}</>}
+            {!open && g.resolvedAt && <> · Marked fixed {dateTime(g.resolvedAt)}</>}
+          </p>
+        </div>
+        {open && <span className="shrink-0"><Button size="sm" variant="ghost" disabled={busy === g.id} onClick={() => resolve(g.id)}>Mark fixed</Button></span>}
+      </div>
+    </li>
+  );
+  return (
+    <Section
+      id="errors"
+      title="Errors"
+      description="Errors on the server and in signed-in users' browsers, grouped by kind. The scheduled check emails every administrator about new ones and ones that keep growing. Mark one fixed once you've shipped the fix: if it happens again it comes back as new. For a server error, search the server log for its digest to see each occurrence."
+    >
+      {error && !data && <p className="text-[13.5px] text-loss">{error}</p>}
+      {data && (
+        <div data-testid="server-errors">
+          {data.open.length === 0 ? <p className="text-[13.5px] text-ink-soft">No open errors.</p> : <ul className="divide-y divide-line">{data.open.map((g) => row(g, true))}</ul>}
+          {data.resolved.length > 0 && (
+            <details className="mt-3">
+              <summary className="cursor-pointer text-[13px] text-ink-soft">Recently marked fixed ({data.resolved.length})</summary>
+              <ul className="divide-y divide-line">{data.resolved.map((g) => row(g, false))}</ul>
+            </details>
+          )}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+interface AdminUser {
+  id: number;
+  email: string;
+  name: string;
+  createdAt: string;
+  emailVerified: boolean;
+  suspendedAt: string | null;
+  isAdmin: boolean;
+  lastSignInAt: string | null;
+  trades: number;
+  coachMessages: number;
+}
+
+/** Administrators only: every account, how much it's used, and what an admin may do to it. Never journal contents. */
+function Users() {
+  const { toast, user: me } = useApp();
+  const [query, setQuery] = useState("");
+  const [offset, setOffset] = useState(0);
+  const { data, error, loading, reload } = useFetch<{ users: AdminUser[]; total: number }>(`/api/admin/users?q=${encodeURIComponent(query)}&offset=${offset}`);
+  const PAGE = 50;
+
+  const act = async (u: AdminUser, action: "suspend" | "unsuspend" | "send-reset", done: string) => {
+    try {
+      await api(`/api/admin/users/${u.id}`, { method: "PATCH", json: { action } });
+      toast({ message: done, tone: "success" });
+      reload();
+    } catch (err) {
+      toast({ message: err instanceof Error ? err.message : "Couldn't do that.", tone: "error" });
+    }
+  };
+  const remove = async (u: AdminUser) => {
+    const confirmText = prompt(`Delete ${u.email} and everything in it: trades, notes, files, Coach history. This can't be undone.\n\nType the email to confirm.`);
+    if (confirmText === null) return;
+    try {
+      await api(`/api/admin/users/${u.id}`, { method: "DELETE", json: { confirm: confirmText } });
+      toast({ message: `${u.email} was deleted.`, tone: "success" });
+      reload();
+    } catch (err) {
+      toast({ message: err instanceof Error ? err.message : "Couldn't delete it.", tone: "error" });
+    }
+  };
+
+  return (
+    <Section id="users" title="Users" description="Every account and how much it's used. You can't see anyone's journal. Each action here is recorded in the audit log under your name.">
+      <input
+        type="search"
+        aria-label="Search accounts by email or name"
+        placeholder="Search by email or name"
+        className={cx(inputClass, "max-w-sm")}
+        value={query}
+        onChange={(e) => { setQuery(e.target.value); setOffset(0); }}
+      />
+      {error && !data && <p className="text-[13.5px] text-loss">{error}</p>}
+      {data && (data.users.length ? (
+        <ul className={cx("divide-y divide-line", loading && "opacity-60")} data-testid="admin-users">
+          {data.users.map((u) => {
+            const self = u.id === me?.id;
+            const locked = self || u.isAdmin;
+            return (
+              <li key={u.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="text-[14px] font-medium break-all text-ink">
+                    {u.email}{u.name && <span className="font-normal text-ink-soft"> · {u.name}</span>}
+                  </p>
+                  <p className="mt-1 flex flex-wrap gap-1.5">
+                    {u.isAdmin && <Badge tone="accent">Admin</Badge>}
+                    {u.suspendedAt && <Badge tone="loss">Suspended</Badge>}
+                    {!u.emailVerified && <Badge tone="warn">Email not confirmed</Badge>}
+                  </p>
+                  <p className="num mt-1 text-[12.5px] text-muted">
+                    Joined {dateTime(u.createdAt)} · Last sign-in {u.lastSignInAt ? dateTime(u.lastSignInAt) : "over 90 days ago"} · {u.trades} trades · {u.coachMessages} Coach messages
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  <Button size="sm" variant="ghost" aria-label={`Email ${u.email} a password-reset link`} onClick={() => void act(u, "send-reset", `Reset link sent to ${u.email}.`)}>Send reset link</Button>
+                  {!locked && (u.suspendedAt
+                    ? <Button size="sm" variant="ghost" aria-label={`Lift the suspension of ${u.email}`} onClick={() => void act(u, "unsuspend", `${u.email} can sign in again.`)}>Unsuspend</Button>
+                    : <Button size="sm" variant="ghost" aria-label={`Suspend ${u.email}`} onClick={() => confirm(`Suspend ${u.email}? They're signed out everywhere and can't sign in until you lift it. Nothing is deleted.`) && void act(u, "suspend", `${u.email} is suspended.`)}>Suspend</Button>)}
+                  {!locked && <Button size="sm" variant="ghost" aria-label={`Delete ${u.email}`} onClick={() => void remove(u)}>Delete</Button>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-[13.5px] text-muted">{query ? "No accounts match." : "No accounts yet."}</p>
+      ))}
+      {data && data.total > PAGE && (
+        <div className="flex items-center gap-3 text-[13px] text-ink-soft">
+          <Button size="sm" variant="ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Previous</Button>
+          <span className="num">{offset + 1}–{Math.min(offset + PAGE, data.total)} of {data.total}</span>
+          <Button size="sm" variant="ghost" disabled={offset + PAGE >= data.total} onClick={() => setOffset(offset + PAGE)}>Next</Button>
         </div>
       )}
     </Section>
