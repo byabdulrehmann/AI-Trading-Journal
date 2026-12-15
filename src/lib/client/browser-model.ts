@@ -24,6 +24,25 @@ export async function unsupported(): Promise<string | null> {
   return null;
 }
 
+export const DOWNLOAD_TRIES = 4;
+
+/**
+ * Runs the model load again when the connection drops mid-download. WebLLM keeps each finished file in the
+ * browser's cache, so a new try carries on where the last one stopped.
+ */
+export async function retryDownload<T>(load: () => Promise<T>, onRetry: (attempt: number) => void, pause = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await load();
+    } catch (err) {
+      if (!/network ?error|failed to fetch/i.test(String(err))) throw err;
+      if (attempt === DOWNLOAD_TRIES) throw new Error("The model download was interrupted. Send your message again to continue from where it stopped.");
+      onRetry(attempt);
+      await pause(2000 * attempt);
+    }
+  }
+}
+
 function engineFor(model: string, onProgress: (text: string) => void): Promise<MLCEngine> {
   report = onProgress;
   if (loaded?.model === model) return loaded.engine;
@@ -33,7 +52,10 @@ function engineFor(model: string, onProgress: (text: string) => void): Promise<M
     // Ask the browser not to clear the 1 GB download when the disk gets full; it may say no, which is fine.
     await navigator.storage?.persist?.().catch(() => false);
     const { CreateMLCEngine } = await import("@mlc-ai/web-llm");
-    return CreateMLCEngine(model, { initProgressCallback: (p) => report(p.text) }, { context_window_size: 8192 });
+    return retryDownload(
+      () => CreateMLCEngine(model, { initProgressCallback: (p) => report(p.text) }, { context_window_size: 8192 }),
+      (attempt) => report(`The connection dropped. Trying the download again (${attempt} of ${DOWNLOAD_TRIES - 1})…`),
+    );
   })();
   loaded = { model, engine };
   engine.catch(() => {
