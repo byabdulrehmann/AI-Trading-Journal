@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/client/api";
+import { ApiError, api } from "@/lib/client/api";
 import { useApp } from "@/lib/client/app-state";
 import { dateTime } from "@/lib/client/format";
 import { MEMORY_KINDS, type Memory } from "@/lib/domain/types";
@@ -21,7 +21,7 @@ interface ProvidersResponse {
 }
 
 export default function JarvisPage() {
-  const { settings, saveSettings } = useApp();
+  const { settings, saveSettings, toast } = useApp();
   const [tab, setTab] = useState<"chat" | "memory" | "model">("chat");
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [modelVersion, setModelVersion] = useState(0);
@@ -76,7 +76,15 @@ export default function JarvisPage() {
                     aria-label={`Delete conversation ${c.title}`}
                     className="grid h-8 w-8 shrink-0 place-items-center text-muted hover:bg-raised hover:text-ink pointer-coarse:h-11 pointer-coarse:w-11"
                     onClick={async () => {
-                      await api(`/api/jarvis/conversations/${c.id}`, { method: "DELETE" });
+                      try {
+                        await api(`/api/jarvis/conversations/${c.id}`, { method: "DELETE" });
+                      } catch (e) {
+                        // 404: already deleted (a second click, or another tab); the list just needs refreshing.
+                        if (!(e instanceof ApiError && e.status === 404)) {
+                          toast({ message: e instanceof Error ? e.message : "Couldn't delete the conversation.", tone: "error" });
+                          return;
+                        }
+                      }
                       if (chat.conversationId === c.id) await chat.load(null);
                       await loadConversations();
                     }}
