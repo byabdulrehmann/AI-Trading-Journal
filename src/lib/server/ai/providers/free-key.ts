@@ -48,6 +48,11 @@ export function withoutThinking() {
   };
 }
 
+interface OpenAiUsage {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+}
+
 const modelCache = new Map<string, { at: number; models: ModelInfo[] }>();
 
 function make({ id, label, base, defaultModel, chat }: Spec): JarvisProvider {
@@ -123,7 +128,11 @@ function make({ id, label, base, defaultModel, chat }: Spec): JarvisProvider {
             done = true;
             break;
           }
-          const text = visible((JSON.parse(payload) as { choices?: { delta?: { content?: string } }[] }).choices?.[0]?.delta?.content ?? "");
+          const event = JSON.parse(payload) as { choices?: { delta?: { content?: string } }[]; usage?: OpenAiUsage; x_groq?: { usage?: OpenAiUsage } };
+          // The last chunk carries the token counts on providers that send them (Groq under x_groq).
+          const u = event.usage ?? event.x_groq?.usage;
+          if (u?.prompt_tokens !== undefined) req.onUsage?.({ input_tokens: u.prompt_tokens, output_tokens: u.completion_tokens ?? 0 });
+          const text = visible(event.choices?.[0]?.delta?.content ?? "");
           if (text) yield text;
         }
         if (done) break;

@@ -110,7 +110,10 @@ export const anthropicProvider: JarvisProvider = {
           else if (event.type === "content_block_delta" && event.delta.type === "text_delta") yield event.delta.text;
         }
       } finally {
-        if (usage) await recordUsage(model, usage);
+        if (usage) {
+          req.onUsage?.(usage);
+          await recordUsage(model, usage);
+        }
       }
       const final = await stream.finalMessage();
       if (final.stop_reason === "refusal")

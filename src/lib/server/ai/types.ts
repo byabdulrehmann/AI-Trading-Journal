@@ -19,6 +19,8 @@ export interface StreamRequest {
   messages: { role: "user" | "assistant"; content: string }[];
   context: JarvisContext;
   signal: AbortSignal;
+  /** Token counts, when the provider reports them, for the trace. */
+  onUsage?: (u: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null }) => void;
 }
 
 /**
