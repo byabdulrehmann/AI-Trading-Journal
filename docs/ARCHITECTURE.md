@@ -72,7 +72,7 @@ flowchart TB
       settings["User settings<br/>repo/settings.ts"]
       crypto["Key encryption<br/>crypto.ts"]
       email["Email<br/>email.ts"]
-      audit["Audit log<br/>repo/audit.ts"]
+      audit["Audit log<br/>repo/audit.ts,<br/>Settings → Admin activity"]
       activity["Activity + notifications<br/>activity/, notifications/"]
       yourdata["Your data: export + delete account<br/>data/, auth/account"]
       health["Health check<br/>api/health"]
@@ -176,7 +176,7 @@ flowchart TB
 | Question | Today | Gap |
 |---|---|---|
 | **Who owns a trader's data?** | The trader. Every record is scoped to their account; they can export it and delete their account (`/api/data`, `/api/auth/account`). Tests check one user never sees another's data. | Nothing written down yet: a data-retention policy (how long deleted accounts stay in backups). |
-| **What can an administrator do?** | Find, suspend, delete and send resets to accounts; turn new sign-ups on or off, share the site's AI key, set the FRED key, approve the coach voice, read early-access requests. Every action is in the audit log. Admins are the emails in `ADMIN_EMAILS`. | — |
+| **What can an administrator do?** | Find, suspend, delete and send resets to accounts; turn new sign-ups on or off, share the site's AI key, set the FRED key, approve the coach voice, read early-access requests. Every action is in the audit log, which admins read under *Settings → Admin activity*. Admins are the emails in `ADMIN_EMAILS`. | — |
 | **Can an admin read a trader's journal?** | No. There is no admin screen for it, which is intentional for private trading history. | Decide the support rule: read access only with the trader's consent, and every such access in the audit log. |
 | **Who checks everything is working?** | CI on every change; nightly backup that also test-restores; the app checks every part every 15 minutes and emails admins when one breaks or recovers; UptimeRobot pings `/api/health` every 5 minutes. Errors on the server and in signed-in browsers are grouped and emailed. | Errors on signed-out pages (website, sign-in) aren't collected. |
 | **Who pays for and limits AI use?** | Per-account caps on the shared key: 30 messages a minute, 500 a day. *Settings → AI cost* shows the estimated spend by day, account and model, and emails admins at 80% and 100% of a monthly budget. | Nothing stops spending at the budget: it only alerts. |

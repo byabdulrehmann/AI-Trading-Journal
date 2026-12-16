@@ -127,7 +127,7 @@ export default function SettingsPage() {
     <>
       <PageHeader title="Settings" description="Preferences, privacy and your data." />
       <nav aria-label="Settings sections" className="mb-5 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-        {[["profile", "Profile"], ["defaults", "Trading defaults"], ["password", "Password"], ["recovery", "Recovery code"], ["sessions", "Signed-in browsers"], ["accounts", "Accounts"], ["autotags", "Auto-tags"], ["jarvis", "AI Coach"], ["free-ai-keys", "Free AI keys"], ["ai-key", "Anthropic key"], ["privacy", "Privacy"], ["data", "Your data"], ...(user?.isAdmin ? [["status", "System status"], ["ai-cost", "AI cost"], ["errors", "Errors"], ["users", "Users"], ["signups", "New accounts"], ["market-data", "Market data"], ["coach-voice", "Coach voice"], ["early-access", "Early access"]] : [])].map(([id, l]) => (
+        {[["profile", "Profile"], ["defaults", "Trading defaults"], ["password", "Password"], ["recovery", "Recovery code"], ["sessions", "Signed-in browsers"], ["accounts", "Accounts"], ["autotags", "Auto-tags"], ["jarvis", "AI Coach"], ["free-ai-keys", "Free AI keys"], ["ai-key", "Anthropic key"], ["privacy", "Privacy"], ["data", "Your data"], ...(user?.isAdmin ? [["status", "System status"], ["ai-cost", "AI cost"], ["errors", "Errors"], ["users", "Users"], ["admin-activity", "Admin activity"], ["signups", "New accounts"], ["market-data", "Market data"], ["coach-voice", "Coach voice"], ["early-access", "Early access"]] : [])].map(([id, l]) => (
           <a key={id} href={`#${id}`} className="py-1 text-ink-soft underline-offset-2 hover:text-ink hover:underline pointer-coarse:py-3">{l}</a>
         ))}
       </nav>
@@ -178,6 +178,7 @@ export default function SettingsPage() {
       {user?.isAdmin && <AiCost />}
       {user?.isAdmin && <ServerErrors />}
       {user?.isAdmin && <Users />}
+      {user?.isAdmin && <AdminActivity />}
       {user?.isAdmin && <Signups />}
       {user?.isAdmin && <FredKey />}
       {user?.isAdmin && <CoachVoice />}
@@ -1191,6 +1192,64 @@ interface AdminUser {
 }
 
 /** Administrators only: every account, how much it's used, and what an admin may do to it. Never journal contents. */
+interface AdminEvent { id: number; at: string; by: string | null; action: string; target: string | null; detail: { budgetUsd?: number | null } }
+
+/** Administrators only: who changed how the site runs, newest first. Read-only: the record can't be edited here. */
+function AdminActivity() {
+  const { data, error } = useFetch<{ events: AdminEvent[]; more: boolean }>("/api/admin/audit");
+  const [older, setOlder] = useState<{ events: AdminEvent[]; more: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const events = [...(data?.events ?? []), ...(older?.events ?? [])];
+  const more = older ? older.more : !!data?.more;
+  const loadOlder = async () => {
+    setBusy(true);
+    setLoadError(null);
+    try {
+      const page = await api<{ events: AdminEvent[]; more: boolean }>(`/api/admin/audit?before=${events[events.length - 1].id}`);
+      setOlder({ events: [...(older?.events ?? []), ...page.events], more: page.more });
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Couldn't load older entries.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const budget = (e: AdminEvent) => ("budgetUsd" in e.detail ? (e.detail.budgetUsd ? `: ${money(e.detail.budgetUsd)} a month` : ": removed") : "");
+  return (
+    <Section
+      id="admin-activity"
+      title="Admin activity"
+      description="Every change an administrator made to how the site runs: accounts, sign-ups, shared keys, the AI budget, errors and the coach voice. It's read-only, and what people do in their own journals isn't shown."
+    >
+      {error && !data && <p className="text-[13.5px] text-loss">{error}</p>}
+      {data && (
+        <div data-testid="admin-activity">
+          {events.length === 0 ? (
+            <p className="text-[13.5px] text-ink-soft">No administrator changes yet.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {events.map((e) => (
+                <li key={e.id} className="py-2.5">
+                  <p className="text-[14px] text-ink">
+                    {e.action}
+                    {budget(e)}
+                    {e.target !== null || e.action.includes("account") || e.action.includes("suspension") || e.action.includes("reset") ? <> <span className="text-ink-soft">for</span> <span className="break-all">{e.target ?? "a deleted account"}</span></> : null}
+                  </p>
+                  <p className="num mt-0.5 text-[12.5px] text-muted">
+                    {dateTime(e.at)} · <span className="break-all">{e.by ?? "A deleted administrator"}</span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          {loadError && <p className="mt-2 text-[13.5px] text-loss">{loadError}</p>}
+          {more && <div className="mt-3"><Button size="sm" variant="ghost" disabled={busy} onClick={loadOlder}>{busy ? "Loading" : "Show older"}</Button></div>}
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function Users() {
   const { toast, user: me } = useApp();
   const [query, setQuery] = useState("");

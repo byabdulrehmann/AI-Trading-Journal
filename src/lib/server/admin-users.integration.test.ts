@@ -122,3 +122,44 @@ describe("deleting", () => {
     assert.equal((await call("admin/users/[id]", "DELETE", { confirm: other.email }, id)).status, 404);
   });
 });
+
+describe("admin activity", () => {
+  test("is for administrators only, and lists their changes newest first without users' own events", async () => {
+    await signIn(trader.id); // the suspension above signed them out
+    as(trader.id);
+    assert.equal((await call("admin/audit", "GET")).status, 403);
+
+    as(boss.id);
+    const { status, json } = await call("admin/audit", "GET");
+    assert.equal(status, 200);
+    const events = json.events as { id: number; by: string | null; action: string; target: string | null }[];
+    assert.deepEqual(
+      events.map((e) => [e.action, e.by, e.target]),
+      [
+        ["Deleted an account", "boss@example.test", null],
+        ["Lifted a suspension", "boss@example.test", "trader@example.test"],
+        ["Suspended an account", "boss@example.test", "trader@example.test"],
+      ],
+      "the deleted account is no longer named; sign-ins and new accounts aren't listed",
+    );
+    assert.equal(json.more, false);
+    as(boss.id);
+    for (const before of ["99999999999999", "-1", "abc"]) {
+      const { GET } = await import("@/app/api/admin/audit/route");
+      const r = await GET(new Request(`http://localhost/api/admin/audit?before=${before}`));
+      assert.equal(r.status, 200, `?before=${before} is ignored, not an error`);
+      assert.equal(((await r.json()) as { events: unknown[] }).events.length, 3);
+    }
+    assert.ok(await one("SELECT 1 FROM audit_events WHERE type IN ('user.created')"), "users' own events exist, just not here");
+  });
+
+  test("pages with before=<id>", async () => {
+    const { adminActivity } = await import("./repo/audit");
+    const first = await adminActivity(undefined, 2);
+    assert.equal(first.events.length, 2);
+    assert.equal(first.more, true);
+    const rest = await adminActivity(first.events[1].id, 2);
+    assert.deepEqual(rest.events.map((e) => e.action), ["Suspended an account"]);
+    assert.equal(rest.more, false);
+  });
+});
