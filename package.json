@@ -9,6 +9,8 @@
     "lint": "eslint",
     "test": "node --no-warnings --import ./scripts/ts-resolve.mjs --test \"src/**/*.test.ts\"",
     "test:e2e": "playwright test",
+    "evals": "node --no-warnings --import ./scripts/ts-resolve.mjs evals/run.ts",
+    "evals:live": "node --no-warnings --import ./scripts/ts-resolve.mjs evals/run.ts --live",
     "models": "node scripts/fetch-models.mjs"
   },
   "dependencies": {

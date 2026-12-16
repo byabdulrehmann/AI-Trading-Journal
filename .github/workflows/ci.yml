@@ -26,6 +26,11 @@ jobs:
       - run: npx next typegen
       - run: npx tsc --noEmit
       - run: npm test
+      # The AI Coach evals, tier A: the whole pipeline against a scripted model. Every case must pass.
+      - run: npm run evals
+      - if: always()
+        uses: actions/upload-artifact@v5
+        with: { name: evals-scripted, path: test-results/evals-scripted.json, retention-days: 14, if-no-files-found: ignore }
 
   e2e:
     runs-on: ubuntu-24.04
