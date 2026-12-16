@@ -9,6 +9,10 @@ import { refreshEcb } from "./market/ecb";
 import { marketData } from "./market/provider";
 import { errorsToReport, pruneErrors, recentErrorCount } from "./errors";
 import { budgetToReport, costReport, getBudget } from "./ai/usage";
+import { openCircuits } from "./ai/gateway";
+import { reindexAll } from "./ai/rag";
+import { pruneCache } from "./ai/cache";
+import { pruneSamples } from "./ai/trace";
 import { refreshCalendar } from "./news";
 
 /**
@@ -128,6 +132,25 @@ async function sharedAi(): Promise<Check> {
     : { id: "ai", label: "Shared AI key", state: "ok", detail: "Set, for administrators only." };
 }
 
+/** AI models whose circuit breaker is open: they failed repeatedly and are skipped for a moment. */
+async function aiModels(): Promise<Check> {
+  const open = await openCircuits();
+  return open.length
+    ? { id: "ai-models", label: "AI models", state: "warn", detail: `Failing, paused for a moment: ${open.join(", ")}. Requests go to the fallback models.` }
+    : { id: "ai-models", label: "AI models", state: "ok", detail: "No circuit open." };
+}
+
+const REINDEXED = "rag:reindexed";
+
+/** The coach's search index: re-indexed daily by the scheduled job. */
+async function searchIndex(): Promise<Check> {
+  const at = await getSetting(REINDEXED);
+  if (!at) return { id: "rag", label: "Coach search index", state: process.env.NODE_ENV === "production" ? "warn" : "off", detail: "Not re-indexed yet: it runs once a day.", at: null };
+  return ago(at) > 2 * DAY
+    ? { id: "rag", label: "Coach search index", state: "warn", detail: `Not re-indexed for ${Math.floor(ago(at) / DAY)} days.`, at }
+    : { id: "rag", label: "Coach search index", state: "ok", detail: "Re-indexed in the last day.", at };
+}
+
 /** Every check, in the order the status page shows them. Reads only; nothing is fetched from the market feeds. */
 export async function runChecks(): Promise<Check[]> {
   // With the database down every read fails; the database check says so, and the feeds just show no data.
@@ -147,6 +170,8 @@ export async function runChecks(): Promise<Check[]> {
     await voice(),
     await sharedAi(),
     await aiBudget(),
+    await aiModels(),
+    await searchIndex(),
     await serverErrors(),
     await backups(),
     // The CFTC publishes weekly; ECB rates skip weekends and holidays; the others are fetched daily.
@@ -191,6 +216,7 @@ export async function scheduledCheck(): Promise<{ checks: Check[]; alerted: stri
   await reportErrors();
   await reportBudget();
   await pruneErrors();
+  await aiHousekeeping();
   await putSetting(LAST_RUN, now());
   return { checks, alerted: alerted.map((c) => c.id), recovered };
 }
@@ -209,6 +235,16 @@ async function reportBudget() {
   if (!due) return;
   const sent = await Promise.all(adminEmails().map((to) => notify(emails.aiBudget(to, due.spent, due.budget, due.level))));
   if (sent.some(Boolean)) await due.markReported();
+}
+
+/** Once a day: the coach's search index brought up to date, expired cached answers and old prompt samples dropped. */
+async function aiHousekeeping() {
+  if (!(await claim("rag-reindex", DAY - 60_000))) return;
+  const done = await reindexAll();
+  console.info(`[rag] re-indexed ${done.users} accounts and the help pages, ${done.chunks} chunks embedded`);
+  await pruneCache();
+  await pruneSamples();
+  await putSetting(REINDEXED, now());
 }
 
 export const CHECK_EVERY = 15 * 60_000;

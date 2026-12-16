@@ -2,9 +2,7 @@ import { z } from "zod";
 import { body, fail } from "@/lib/server/http";
 import { rateLimited, requireUser, type User } from "@/lib/server/auth";
 import { keyFor, withAiKey } from "@/lib/server/ai/key";
-import { buildContext } from "@/lib/server/ai/context";
-import { retrieve } from "@/lib/server/ai/rag";
-import { systemPrompt } from "@/lib/server/ai/prompt";
+import { runPipeline, type Send } from "@/lib/server/ai/pipeline";
 import { findModels, getProvider, PROVIDERS, resolveActive, validateChoice } from "@/lib/server/ai/registry";
 import { ProviderError } from "@/lib/server/ai/types";
 import { addMessage, conversationExists, createConversation, listMessages } from "@/lib/server/repo/jarvis";
@@ -20,23 +18,16 @@ const Body = z.object({
 });
 
 const HISTORY_LIMIT = 20;
-// A small in-browser model has a short memory (8K tokens) and reads slowly: give it less.
-const BROWSER_TRADES = 10;
-const BROWSER_HISTORY = 6;
-// Records searched out of the journal for each question.
-const RECORDS = 8;
-const BROWSER_RECORDS = 4;
 // One reply at a time per person. Accounts on the owner's shared key also get a ceiling per minute and per day;
 // with their own key, they pay for what they use.
 const answering = new Set<number>();
 const OVERALL_TIMEOUT_MS = 120_000;
 
-type Send = (event: string, data: unknown) => void;
-
 /**
- * Streams a Jarvis reply as server-sent events:
- *   meta  → provider, model, conversation id, what was shared
- *   delta → text chunk
+ * Streams a Jarvis reply as server-sent events, through the AI pipeline (lib/server/ai/pipeline.ts):
+ *   meta    → provider, model, conversation id, what was shared (sent again if a fallback model answers)
+ *   delta   → text chunk
+ *   replace → the checked reply, when the output checks changed what was streamed
  *   done  → saved message id
  *   error → user-facing message (+ whether demo mode was used instead)
  * Closing the request (Stop button / navigation) aborts the provider call.
@@ -109,67 +100,12 @@ async function answer(req: Request, user: User) {
 }
 
 async function reply(userId: number, conversationId: number, focusTradeId: number | null, signal: AbortSignal, clientSignal: AbortSignal, send: Send) {
-  const settings = await getSettings(userId);
-  const active = resolveActive(settings);
-  const inBrowser = active.provider.id === "browser";
   const history = (await listMessages(conversationId, HISTORY_LIMIT))
     .filter((m) => m.provider !== "kestrel")
     .map((m) => ({ role: m.role, content: m.content }));
   // The API expects the conversation to start with a user turn.
   while (history.length && history[0].role !== "user") history.shift();
-  // A failed search costs the answer its extra records, never the answer itself.
-  const retrieved = await retrieve(userId, history.at(-1)?.content ?? "", settings.jarvis.sharing, inBrowser ? BROWSER_RECORDS : RECORDS).catch((err) => {
-    console.error("[jarvis] retrieval failed", err);
-    return [];
-  });
-  const context = await buildContext(userId, settings, focusTradeId, inBrowser ? BROWSER_TRADES : undefined, retrieved);
-
-  if (inBrowser) {
-    // The browser writes the reply and saves it through POST /api/jarvis/conversations/[id].
-    send("meta", { conversationId, provider: "browser", providerLabel: active.provider.label, model: active.model, external: false, disclosure: ["Nothing. The model runs in your browser."], notice: active.fallbackReason ?? null });
-    send("prompt", { system: systemPrompt(context), messages: history.slice(-BROWSER_HISTORY) });
-    return;
-  }
-
-  const run = async () => {
-    const { provider, model } = active;
-    send("meta", {
-      conversationId,
-      provider: provider.id,
-      providerLabel: provider.label,
-      model,
-      external: provider.status().external,
-      disclosure: context.disclosure,
-      notice: active.fallbackReason ?? null,
-    });
-    let text = "";
-    try {
-      for await (const chunk of provider.stream({ model, system: systemPrompt(context), messages: history, context, signal })) {
-        text += chunk;
-        send("delta", { text: chunk });
-      }
-    } finally {
-      // Keep whatever arrived, including a reply the user stopped part-way.
-      if (text.trim()) {
-        const saved = await addMessage(conversationId, "assistant", signal.aborted ? `${text}\n\n_(stopped)_` : text, provider.id, model);
-        send("done", { messageId: saved.id });
-      }
-    }
-  };
-
-  try {
-    await run();
-    if (signal.aborted) throw new Error("aborted"); // a provider may just end its stream when aborted
-  } catch (err) {
-    if (clientSignal.aborted) return; // the user pressed Stop or left
-    const timedOut = signal.aborted;
-    const e = timedOut
-      ? new ProviderError(`The AI Coach took too long to reply, so ${BRAND} stopped waiting. Please try again.`, "timeout", true)
-      : err instanceof ProviderError
-        ? err
-        : new ProviderError("Something went wrong generating a reply.", "unavailable");
-    send("error", { message: e.message, kind: e.kind });
-  }
+  await runPipeline({ userId, conversationId, settings: await getSettings(userId), history, focusTradeId, signal, clientSignal, send });
 }
 
 const SWITCH_RE =

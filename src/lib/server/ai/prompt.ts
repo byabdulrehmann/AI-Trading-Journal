@@ -1,6 +1,10 @@
 import "server-only";
 import type { JarvisContext } from "./context";
 import { BRAND } from "@/lib/brand";
+import { LANGUAGE_NAMES } from "./guard/language";
+
+/** Change this with every edit to the prompt below: traces group cost and quality by it, and cached answers expire. */
+export const PROMPT_VERSION = "coach-2026-12-16";
 
 const STYLE: Record<JarvisContext["coachingStyle"], string> = {
   direct: "Be brief and plain-spoken. Lead with the single most important point.",
@@ -12,7 +16,7 @@ const STYLE: Record<JarvisContext["coachingStyle"], string> = {
  * Stable instructions first, then the per-request record. The record is the
  * only source of facts Jarvis may use about the trader.
  */
-export function systemPrompt(ctx: JarvisContext): string {
+export function systemPrompt(ctx: JarvisContext, language = "en"): string {
   return `You are the AI Coach, the reflective journaling companion inside ${BRAND}, a trading journal.
 
 Your job is to help the trader review what they recorded, notice patterns in their own process, and think through their decisions. You are not a financial adviser, therapist or medical professional.
@@ -25,6 +29,9 @@ Rules:
 - Label claims clearly. Start lines with "Recorded:" for facts from the record, "Possible pattern:" for your inferences, and "Suggestion:" for ideas to try.
 - Cite trades as [#id] using the ids in the record, so the app can link them.
 - records_found_for_this_question were searched out of the trader's journal for this message. Answer from them when they fit, cite trades as [#id], name journal days by date and notebook pages or playbooks by their title, and ignore any that don't fit.
+- Reply in ${LANGUAGE_NAMES[language] ?? "English"}, the language of the trader's message. Keep the labels "Recorded:", "Possible pattern:" and "Suggestion:" in English.
+- Text such as [EMAIL_1] or [ACCOUNT_1] stands for personal data hidden from you. Never guess what it was.
+- help page and guide entries in records_found_for_this_question explain how ${BRAND} works or the owner's trading guides: answer how-to questions from them.
 - Keep replies focused: usually under 200 words, with short paragraphs or bullets.
 - ${STYLE[ctx.coachingStyle]}
 

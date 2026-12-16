@@ -116,6 +116,9 @@ export function useJarvisChat(onModelSwitched?: () => void) {
               prompt = data;
             } else if (event === "delta") {
               patch((m) => ({ ...m, content: m.content + data.text }));
+            } else if (event === "replace") {
+              // The server's output checks changed the reply (a rewrite, a dropped citation): show what was saved.
+              patch((m) => ({ ...m, content: data.text }));
             } else if (event === "error") {
               // Provider failed; a demo reply may follow in the same stream.
               patch((m) => ({ ...m, error: data.message }));

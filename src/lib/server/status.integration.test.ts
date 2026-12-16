@@ -74,7 +74,7 @@ describe("the admin status page", () => {
     const res = await (await route("admin/status")).GET!(new Request("http://localhost/api/admin/status"));
     const body = (await res.json()) as { checks: { id: string; state: string }[]; scheduled: boolean };
     assert.equal(res.status, 200);
-    assert.deepEqual(body.checks.map((c) => c.id), ["database", "email", "voice", "ai", "ai-budget", "errors", "backup", "cot", "fred", "dbnomics", "ecb", "calendar"]);
+    assert.deepEqual(body.checks.map((c) => c.id), ["database", "email", "voice", "ai", "ai-budget", "ai-models", "rag", "errors", "backup", "cot", "fred", "dbnomics", "ecb", "calendar"]);
     assert.equal(body.checks[0].state, "ok", "the database answers");
     assert.equal(body.checks.find((c) => c.id === "voice")?.state, "off", "no voice service set up");
     assert.equal(body.scheduled, false, "only production runs the scheduled check");
