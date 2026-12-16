@@ -736,7 +736,7 @@ export async function deleteAllData(userId: number) {
   const accountSettings = ((await all("SELECT id FROM accounts WHERE user_id = ?", userId)) as { id: number }[]).map((a) => `mt5:${a.id}`);
   await tx(async () => {
     for (const key of accountSettings) (await run("DELETE FROM settings WHERE key = ?", key));
-    for (const table of ["rag_chunks", "ai_reviews", "tag_rules", "economic_events", "goals", "routine_checks", "routine_items", "prop_expenses", "challenges", "notes", "note_folders", "note_templates", "missed_trades", "daily_journal", "jarvis_conversations", "jarvis_memories", "activity_log", "import_batches", "attachments", "reconciliations", "trades", "tags", "strategies", "accounts", "user_price_bars", "market_scores"])
+    for (const table of ["rag_chunks", "ai_cache", "ai_reviews", "tag_rules", "economic_events", "goals", "routine_checks", "routine_items", "prop_expenses", "challenges", "notes", "note_folders", "note_templates", "missed_trades", "daily_journal", "jarvis_conversations", "jarvis_memories", "activity_log", "import_batches", "attachments", "reconciliations", "trades", "tags", "strategies", "accounts", "user_price_bars", "market_scores"])
       (await run(`DELETE FROM ${table} WHERE user_id = ?`, userId));
     await run("DELETE FROM settings WHERE key = ?", `app:${userId}`);
     await audit(userId, "data.deleted_all");

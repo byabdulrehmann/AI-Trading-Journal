@@ -59,8 +59,9 @@ async function postgres(url: string): Promise<Driver> {
 
 async function pglite(dir: string): Promise<Driver> {
   const { PGlite } = await import("@electric-sql/pglite");
+  const { vector } = await import("@electric-sql/pglite-pgvector");
   if (!dir.startsWith("memory://")) mkdirSync(dir, { recursive: true });
-  const db = await PGlite.create(dir, { parsers: { [BIGINT]: Number, [NUMERIC]: Number } });
+  const db = await PGlite.create(dir, { parsers: { [BIGINT]: Number, [NUMERIC]: Number }, extensions: { vector } });
   return {
     client: db,
     transaction: (fn) => db.transaction((tx) => fn(tx)),

@@ -7,6 +7,7 @@ import marketContext from "./006_market_context";
 import suspendedUsers from "./007_suspended_users";
 import aiUsage from "./008_ai_usage";
 import errorGroups from "./009_error_groups";
+import aiPipeline from "./010_ai_pipeline";
 
 /** Applied in order, each once, recorded in schema_migrations. */
 export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
@@ -19,4 +20,5 @@ export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
   { version: 7, name: "suspended users", sql: suspendedUsers },
   { version: 8, name: "ai usage", sql: aiUsage },
   { version: 9, name: "error groups", sql: errorGroups },
+  { version: 10, name: "ai pipeline", sql: aiPipeline },
 ];
