@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { zoneInstant, zoneParts } from "@/lib/domain/zone";
 import { useApp } from "./app-state";
@@ -67,7 +67,6 @@ export type UrlFilters = ReturnType<typeof useUrlFilters>;
  */
 export function useUrlFilters() {
   const params = useSearchParams();
-  const router = useRouter();
   const pathname = usePathname();
   const search = params.toString();
   const tz = useApp().settings?.timeZone || undefined;
@@ -84,7 +83,7 @@ export function useUrlFilters() {
       restoring.current = !held.size && Boolean(readStored());
       if (restoring.current) {
         for (const [k, v] of new URLSearchParams(readStored())) current.set(k, v);
-        router.replace(`${pathname}?${current.toString()}`, { scroll: false });
+        window.history.replaceState(null, "", `${pathname}?${current.toString()}`);
         return;
       }
     }
@@ -92,7 +91,7 @@ export function useUrlFilters() {
     if (restoring.current && !held.size) return;
     restoring.current = false;
     writeStored(held.toString());
-  }, [search, router, pathname]);
+  }, [search, pathname]);
 
   const set = useCallback(
     (patch: Record<string, string | null>) => {
@@ -103,9 +102,10 @@ export function useUrlFilters() {
       }
       if (!("page" in patch)) next.delete("page");
       const qs = next.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      // The browser's own history, not router.replace: filter pages render in the browser, and a server round trip per change let the list load with the old filter.
+      window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
     },
-    [router, pathname],
+    [pathname],
   );
 
   /** The query for /api/trades and /api/analytics. With { dates: false } it covers all time. */
