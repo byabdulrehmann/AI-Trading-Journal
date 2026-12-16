@@ -87,7 +87,7 @@ flowchart TB
       adminEarly["Early-access requests"]
       adminUsers["Users list: suspend, delete,<br/>reset, usage per user"]
       adminStatus["System status: database, email,<br/>voice, AI key, market feeds<br/>status.ts, checked every 15 min,<br/>emails admins on change"]
-      adminCost["AI cost: shared-key spend<br/>by day, account, model,<br/>monthly budget + alerts<br/>ai/usage.ts"]
+      adminCost["AI cost: shared-key spend<br/>by day, account, model,<br/>message limits, monthly<br/>budget that pauses the key<br/>ai/usage.ts"]
     end
   end
 
@@ -179,12 +179,12 @@ flowchart TB
 | **What can an administrator do?** | Find, suspend, delete and send resets to accounts; turn new sign-ups on or off, share the site's AI key, set the FRED key, approve the coach voice, read early-access requests. Every action is in the audit log, which admins read under *Settings → Admin activity*. Admins are the emails in `ADMIN_EMAILS`. | — |
 | **Can an admin read a trader's journal?** | No. There is no admin screen for it, which is intentional for private trading history. | Decide the support rule: read access only with the trader's consent, and every such access in the audit log. |
 | **Who checks everything is working?** | CI on every change; nightly backup that also test-restores; the app checks every part every 15 minutes and emails admins when one breaks or recovers; UptimeRobot pings `/api/health` every 5 minutes. Errors on the server and in signed-in browsers are grouped and emailed. | Errors on signed-out pages (website, sign-in) aren't collected. |
-| **Who pays for and limits AI use?** | Per-account caps on the shared key: 30 messages a minute, 500 a day. *Settings → AI cost* shows the estimated spend by day, account and model, and emails admins at 80% and 100% of a monthly budget. | Nothing stops spending at the budget: it only alerts. |
+| **Who pays for and limits AI use?** | Accounts on the shared key are held to message limits an admin sets under *Settings → AI cost* (30 a minute and 500 a day to start). The same section shows the estimated spend by day, account and model, and takes a monthly budget: admins are emailed at 80%, and at 100% the shared key pauses for everyone on it, admins included, until next month or a higher budget. Own keys and the free providers are never limited. | Spend is estimated from list prices; replies already streaming when the budget runs out still finish, so the bill can go slightly over. |
 
 ## Gaps (dashed in the diagram)
 
 Built: the users list, the system status page (which also watches the market-data feeds), the AI cost view, and uptime
-monitoring, server error tracking, the nightly backup's result on the status page, and the AI budget alert, and browser errors from signed-in users. Nothing from the original list is missing.
+monitoring, server error tracking, the nightly backup's result on the status page, the AI budget with its pause at 100%, adjustable message limits, browser errors from signed-in users, and an admin activity log. Nothing from the original list is missing.
 
 Known limits: errors on the signed-out pages (website, sign-in) aren't collected, so nobody can flood the
-table anonymously; and spending on the shared AI key is alerted, never stopped.
+table anonymously; and the budget pause can overshoot by the replies already streaming when it's reached.
