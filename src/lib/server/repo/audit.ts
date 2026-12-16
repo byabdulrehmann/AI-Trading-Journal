@@ -17,6 +17,8 @@ export const ADMIN_EVENTS: Record<string, string> = {
   "admin.reset_sent": "Sent a password reset link",
   "admin.ai_budget_set": "Changed the AI budget",
   "admin.ai_limits_set": "Changed the AI message limits",
+  "admin.ai_prompt_samples_set": "Turned AI prompt samples on or off",
+  "admin.ai_prompt_sample_viewed": "Read an AI prompt sample",
   "admin.error_resolved": "Marked an error fixed",
   "admin.early_access_deleted": "Deleted an early-access request",
   "signup.opened": "Opened sign-ups",

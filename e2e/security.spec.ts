@@ -253,6 +253,10 @@ test("an account's AI key: never shown back, checked before saving; only an admi
   await expect(share).not.toBeChecked();
   expect((await (await page.request.get("/api/jarvis/key")).json()).ownerSharing).toBe(false);
   expect((await page.request.patch("/api/jarvis/key", { data: { share: true } })).status()).toBe(200);
+  // The coach pipeline's traces sit beside the cost, with prompt samples off until an admin turns them on.
+  const pipeline = page.locator("#ai-pipeline");
+  await expect(pipeline.getByRole("switch", { name: "Keep prompt samples" })).not.toBeChecked();
+  expect((await (await page.request.get("/api/admin/ai-pipeline")).json()).samplesOn).toBe(false);
   // The portal is the administrator's own area, with its own sidebar.
   await expect(page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Users" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to journal" })).toBeVisible();
@@ -262,6 +266,8 @@ test("an account's AI key: never shown back, checked before saving; only an admi
   // Another account can't change it, or even see that the portal exists.
   await signUp(page, "Second");
   expect((await page.request.patch("/api/jarvis/key", { data: { share: false } })).status()).toBe(403);
+  expect((await page.request.get("/api/admin/ai-pipeline")).status()).toBe(403);
+  expect((await page.request.put("/api/admin/ai-pipeline", { data: { promptSamples: true } })).status()).toBe(403);
   // Not found, with nothing of the portal in the response: not its tools, not even a reference to their code.
   for (const path of ["/admin", "/admin/status", "/admin/users"]) expect(await (await page.request.get(path, { maxRedirects: 0 })).text(), path).not.toContain("AdminView");
   await open(page, "/admin/users");

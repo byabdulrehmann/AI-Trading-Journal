@@ -7,6 +7,7 @@ import { dateTime, money } from "@/lib/client/format";
 import { useFetch } from "@/lib/client/use-fetch";
 import { Badge, Button, Field, Notice, Toggle, cx, inputClass } from "@/components/ui";
 import { BRAND } from "@/lib/brand";
+import type { PipelineReport } from "@/lib/server/ai/trace";
 import { KeyForm, Section } from "@/components/SettingsKit";
 import type { AdminSlug } from "@/lib/admin-pages";
 
@@ -620,6 +621,165 @@ function EarlyAccess() {
 }
 
 /** Whether accounts without a key of their own may use the site's Anthropic key. */
+const STAGES: Record<string, string> = { guard: "Input guard", retrieve: "Search", cache: "Cache lookup", first_token: "First token", total: "Whole request" };
+const OUTCOMES: Record<string, string> = {
+  answered: "Answered", repaired: "Rewritten to follow the rules", replaced: "Held back (safe message)", cached: "From the cache",
+  blocked: "Blocked (prompt injection)", refused: "Refused (out of scope)", failed: "Failed", stopped: "Stopped", browser: "In-browser model",
+};
+
+/** What the coach pipeline did, from its traces: where time and tokens go, so the costliest part gets fixed first. */
+function AiPipeline() {
+  const { toast } = useApp();
+  const { data, error, reload } = useFetch<PipelineReport>("/api/admin/ai-pipeline");
+  const [busy, setBusy] = useState(false);
+  const [sample, setSample] = useState<{ id: number; text: string } | null>(null);
+  const table = "w-full text-[13px] [&_td]:py-1.5 [&_th]:pb-1 [&_th]:text-left [&_th]:font-medium [&_th]:text-muted [&_td:not(:first-child)]:text-right [&_th:not(:first-child)]:text-right";
+  const setSamples = async (on: boolean) => {
+    setBusy(true);
+    try {
+      await api("/api/admin/ai-pipeline", { method: "PUT", json: { promptSamples: on } });
+      toast({ message: on ? "Prompt samples are on for 7-day keeping." : "Prompt samples are off.", tone: "success" });
+      reload();
+    } catch (err) {
+      toast({ message: err instanceof Error ? err.message : "Couldn't change it.", tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const read = async (id: number) => {
+    try {
+      setSample({ id, text: (await api<{ sample: string }>(`/api/admin/ai-pipeline?sample=${id}`)).sample });
+    } catch (err) {
+      toast({ message: err instanceof Error ? err.message : "Couldn't load it.", tone: "error" });
+    }
+  };
+  const parts = data?.promptParts;
+  const partsTotal = parts ? parts.base + parts.records + parts.history : 0;
+  const lookups = data ? data.cache.hits + data.cache.misses : 0;
+  return (
+    <Section
+      id="ai-pipeline"
+      title="AI pipeline"
+      description="Every coach request over the last 30 days, from its trace: timings, tokens, cost and what each stage decided. Traces hold sizes and counts, never conversation text."
+    >
+      {error && !data && <p className="text-[13.5px] text-loss">{error}</p>}
+      {data && data.requests === 0 && <p className="text-[13.5px] text-muted">No coach requests in the last 30 days.</p>}
+      {data && data.requests > 0 && (
+        <div className="space-y-5" data-testid="ai-pipeline">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {([
+              ["Requests", data.requests.toLocaleString("en-US"), `${data.retries} retries · ${data.fallbacks} answered by a fallback`],
+              ["Cache", lookups ? `${Math.round((data.cache.hits / lookups) * 100)}% hits` : "No lookups", `${data.cache.hits} reused · ${usd(data.cache.savedUsd)} saved`],
+              ["Stopped by checks", String(data.outcomes.filter((o) => ["blocked", "refused", "replaced"].includes(o.outcome)).reduce((n, o) => n + o.count, 0)), "blocked, refused or held back"],
+              ["Rewritten", String(data.outcomes.find((o) => o.outcome === "repaired")?.count ?? 0), "replies fixed after breaking a rule"],
+            ] as const).map(([label, value, note]) => (
+              <div key={label} className="rounded-lg border border-line p-3">
+                <p className="text-[12.5px] text-muted">{label}</p>
+                <p className="num text-[20px] font-semibold text-ink">{value}</p>
+                <p className="num text-[12.5px] text-ink-soft">{note}</p>
+              </div>
+            ))}
+          </div>
+
+          {parts && partsTotal > 0 && (
+            <div>
+              <p className="mb-1.5 text-[13px] font-medium text-ink">Where each prompt&apos;s size goes, on average</p>
+              <div className="flex h-3 overflow-hidden rounded-full bg-line" aria-hidden>
+                <div className="bg-accent" style={{ width: `${(parts.base / partsTotal) * 100}%` }} />
+                <div className="bg-ink-soft" style={{ width: `${(parts.records / partsTotal) * 100}%` }} />
+                <div className="bg-muted" style={{ width: `${(parts.history / partsTotal) * 100}%` }} />
+              </div>
+              <p className="num mt-1.5 text-[12.5px] text-ink-soft">
+                Trader record {Math.round((parts.base / partsTotal) * 100)}% ({tokens(parts.base)} chars) · Records found {Math.round((parts.records / partsTotal) * 100)}% ({tokens(parts.records)}) · Conversation {Math.round((parts.history / partsTotal) * 100)}% ({tokens(parts.history)})
+              </p>
+            </div>
+          )}
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <table className={table}>
+              <caption className="pb-1.5 text-left text-[13px] font-medium text-ink">Time per stage</caption>
+              <thead><tr><th>Stage</th><th>Median</th><th>95th percentile</th></tr></thead>
+              <tbody className="num">
+                {data.latency.map((l) => (
+                  <tr key={l.stage} className="border-t border-line"><td className="text-ink">{STAGES[l.stage] ?? l.stage}</td><td>{l.p50 === null ? "–" : `${l.p50} ms`}</td><td>{l.p95 === null ? "–" : `${l.p95} ms`}</td></tr>
+                ))}
+              </tbody>
+            </table>
+            <table className={table}>
+              <caption className="pb-1.5 text-left text-[13px] font-medium text-ink">Outcomes</caption>
+              <thead><tr><th>Outcome</th><th>Requests</th></tr></thead>
+              <tbody className="num">
+                {data.outcomes.map((o) => (
+                  <tr key={o.outcome} className="border-t border-line"><td className="text-ink">{OUTCOMES[o.outcome] ?? o.outcome}</td><td>{o.count}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <table className={table}>
+            <caption className="pb-1.5 text-left text-[13px] font-medium text-ink">By prompt version</caption>
+            <thead><tr><th>Version</th><th>Requests</th><th>Average tokens in</th><th>Cost</th></tr></thead>
+            <tbody className="num">
+              {data.byVersion.map((v) => (
+                <tr key={v.promptVersion} className="border-t border-line"><td className="text-ink">{v.promptVersion}</td><td>{v.requests}</td><td>{v.avgInputTokens === null ? "–" : tokens(v.avgInputTokens)}</td><td>{usd(v.costUsd)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+
+          {data.costliest.length > 0 && (
+            <table className={table}>
+              <caption className="pb-1.5 text-left text-[13px] font-medium text-ink">Costliest requests: fix these first</caption>
+              <thead><tr><th>When</th><th>Model</th><th>Tokens in</th><th>Tokens out</th><th>Records</th><th>Conversation</th><th>Cost</th><th><span className="sr-only">Prompt</span></th></tr></thead>
+              <tbody className="num">
+                {data.costliest.map((c) => (
+                  <tr key={c.id} className="border-t border-line">
+                    <td className="text-ink">{dateTime(c.createdAt)}</td><td>{c.model ?? "–"}</td><td>{c.inputTokens === null ? "–" : tokens(c.inputTokens)}</td>
+                    <td>{c.outputTokens === null ? "–" : tokens(c.outputTokens)}</td><td>{tokens(c.recordsChars)}</td><td>{tokens(c.historyChars)}</td><td>{usd(c.costUsd)}</td>
+                    <td>{c.hasSample ? <Button variant="ghost" onClick={() => void read(c.id)}>Read prompt</Button> : null}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {data.flags.length > 0 && (
+            <table className={table}>
+              <caption className="pb-1.5 text-left text-[13px] font-medium text-ink">Guard and output rules that fired</caption>
+              <thead><tr><th>Rule</th><th>Times</th></tr></thead>
+              <tbody className="num">
+                {data.flags.slice(0, 15).map((f) => (
+                  <tr key={f.flag} className="border-t border-line"><td className="text-ink">{f.flag}</td><td>{f.count}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {sample && (
+            <div className="rounded-lg border border-line p-3">
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <p className="text-[13px] font-medium text-ink">Prompt of request {sample.id} (personal data masked)</p>
+                <Button variant="ghost" onClick={() => setSample(null)}>Close</Button>
+              </div>
+              <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words text-[12px] text-ink-soft">{sample.text}</pre>
+            </div>
+          )}
+        </div>
+      )}
+      {data && (
+        <div className="mt-5">
+          <Toggle
+            label="Keep prompt samples"
+            checked={data.samplesOn}
+            disabled={busy}
+            onChange={(on) => void setSamples(on)}
+            description="Keeps each request's prompt, with personal data masked, for 7 days, so you can read what a costly request sent. Off by default."
+          />
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function ShareKey() {
   const { toast } = useApp();
   const { data, reload } = useFetch<{ ownerSharing: boolean; ownerHasKey: boolean }>("/api/jarvis/key");
@@ -665,7 +825,7 @@ interface EarlyAccessRequest {
 /** The tools on each admin page. */
 const VIEWS: Record<AdminSlug, () => React.ReactNode> = {
   status: () => <SystemStatus />,
-  "ai-cost": () => (<><AiCost /><ShareKey /></>),
+  "ai-cost": () => (<><AiCost /><AiPipeline /><ShareKey /></>),
   errors: () => <ServerErrors />,
   users: () => <Users />,
   activity: () => <AdminActivity />,
