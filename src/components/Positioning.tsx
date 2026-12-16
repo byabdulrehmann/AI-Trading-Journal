@@ -25,6 +25,7 @@ function ScoreBar({ score }: { score: number }) {
 
 /** The instruments with their latest prices, and the scorecard: CFTC positioning, FRED macro, the user's calendar and the provider's daily prices. */
 export function Positioning() {
+  const isAdmin = !!useApp().user?.isAdmin;
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -121,7 +122,7 @@ export function Positioning() {
       {data && <PricesTable prices={data.prices} />}
       {data && !data.macro.configured && (
         <p className="mt-4 text-[13px] text-ink-soft">
-          Add a free FRED key in <Link href="/settings#market-data" className="underline underline-offset-2">Settings, Market data</Link> to blend each economy&rsquo;s interest rate, growth and jobs into the pairs. Only an administrator can add it.
+          Add a free FRED key in {isAdmin ? <Link href="/admin/market-data" className="underline underline-offset-2">Admin, Market data</Link> : "Admin, Market data"} to blend each economy&rsquo;s interest rate, growth and jobs into the pairs. Only an administrator can add it.
         </p>
       )}
       {data && (

@@ -72,7 +72,7 @@ flowchart TB
       settings["User settings<br/>repo/settings.ts"]
       crypto["Key encryption<br/>crypto.ts"]
       email["Email<br/>email.ts"]
-      audit["Audit log<br/>repo/audit.ts,<br/>Settings → Admin activity"]
+      audit["Audit log<br/>repo/audit.ts,<br/>Admin → Admin activity"]
       activity["Activity + notifications<br/>activity/, notifications/"]
       yourdata["Your data: export + delete account<br/>data/, auth/account"]
       health["Health check<br/>api/health"]
@@ -101,7 +101,7 @@ flowchart TB
     backup["Nightly encrypted DB backup<br/>+ restore test, 30 days<br/>backup.yml"]
     voiceci["Voice service build<br/>voice.yml"]
     uptime["Uptime: UptimeRobot every 5 min<br/>+ monitor.yml every 6 h<br/>(pings /api/health)"]
-    errors["Error tracking: server + signed-in<br/>browsers, grouped, counted,<br/>emailed when new or growing<br/>errors.ts, Settings → Errors"]
+    errors["Error tracking: server + signed-in<br/>browsers, grouped, counted,<br/>emailed when new or growing<br/>errors.ts, Admin → Errors"]
       end
 
   %% ---------- Outside services ----------
@@ -176,10 +176,10 @@ flowchart TB
 | Question | Today | Gap |
 |---|---|---|
 | **Who owns a trader's data?** | The trader. Every record is scoped to their account; they can export it and delete their account (`/api/data`, `/api/auth/account`). Tests check one user never sees another's data. | Nothing written down yet: a data-retention policy (how long deleted accounts stay in backups). |
-| **What can an administrator do?** | Find, suspend, delete and send resets to accounts; turn new sign-ups on or off, share the site's AI key, set the FRED key, approve the coach voice, read early-access requests. Every action is in the audit log, which admins read under *Settings → Admin activity*. Admins are the emails in `ADMIN_EMAILS`, once the account has confirmed its email. | — |
+| **What can an administrator do?** | Find, suspend, delete and send resets to accounts; turn new sign-ups on or off, share the site's AI key, set the FRED key, approve the coach voice, read early-access requests. Every action is in the audit log, which admins read under *Admin → Admin activity*. Admins are the emails in `ADMIN_EMAILS`, once the account has confirmed its email. Their tools are in the admin portal at `/admin`, which anyone else gets a "page not found" for. | — |
 | **Can an admin read a trader's journal?** | No. There is no admin screen for it, which is intentional for private trading history. | Decide the support rule: read access only with the trader's consent, and every such access in the audit log. |
 | **Who checks everything is working?** | CI on every change; nightly backup that also test-restores; the app checks every part every 15 minutes and emails admins when one breaks or recovers; UptimeRobot pings `/api/health` every 5 minutes. Errors on the server and in signed-in browsers are grouped and emailed. | Errors on signed-out pages (website, sign-in) aren't collected. |
-| **Who pays for and limits AI use?** | Accounts on the shared key are held to message limits an admin sets under *Settings → AI cost* (30 a minute and 500 a day to start). The same section shows the estimated spend by day, account and model, and takes a monthly budget: admins are emailed at 80%, and at 100% the shared key pauses for everyone on it, admins included, until next month or a higher budget. Own keys and the free providers are never limited. | Spend is estimated from list prices; replies already streaming when the budget runs out still finish, so the bill can go slightly over. |
+| **Who pays for and limits AI use?** | Accounts on the shared key are held to message limits an admin sets under *Admin → AI cost* (30 a minute and 500 a day to start). The same section shows the estimated spend by day, account and model, and takes a monthly budget: admins are emailed at 80%, and at 100% the shared key pauses for everyone on it, admins included, until next month or a higher budget. Own keys and the free providers are never limited. | Spend is estimated from list prices; replies already streaming when the budget runs out still finish, so the bill can go slightly over. |
 
 ## Gaps (dashed in the diagram)
 

@@ -1,0 +1,11 @@
+import { notFound } from "next/navigation";
+import { currentUser } from "@/lib/server/auth";
+
+/**
+ * Every admin page calls this before it returns anything. Next renders a layout and its page at the same time, so a
+ * check in the layout alone still lets the page send its code to whoever asked; here nothing of it goes out to a
+ * non-admin. The admin APIs check again on their own (requireAdmin): this guards the pages, they guard the data.
+ */
+export async function adminOnly() {
+  if (!(await currentUser())?.isAdmin) notFound();
+}

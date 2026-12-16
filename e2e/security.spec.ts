@@ -200,7 +200,7 @@ test("with new accounts turned off, sign-up is refused and says why; only an adm
   guard.allow(/status of 403/);
   const visitor = await playwright.request.newContext({ baseURL });
   try {
-    await open(page, "/settings#signups");
+    await open(page, "/admin/signups");
     const toggle = page.getByRole("switch", { name: "Allow new accounts" });
     await expect(toggle).toBeChecked();
     await toggle.click();
@@ -233,7 +233,7 @@ test("pages carry a strict script policy with a fresh nonce, and every script on
   expect(app.headers()["content-security-policy"]).toMatch(/script-src 'self' 'nonce-/);
 });
 
-test("an account's AI key: never shown back, checked before saving, and only an administrator decides on sharing the site's", async ({ page, guard }) => {
+test("an account's AI key: never shown back, checked before saving; only an administrator shares the site's, in an admin portal nobody else can open", async ({ page, guard }) => {
   guard.allow(/status of (403|422)/);
   await open(page, "/settings#ai-key");
   const box = page.getByTestId("ai-key");
@@ -245,14 +245,29 @@ test("an account's AI key: never shown back, checked before saving, and only an 
   const status = await (await page.request.get("/api/jarvis/key")).json();
   expect(Object.keys(status).sort()).toEqual(["free", "ownKey", "ownerHasKey", "ownerSharing", "using"]);
   expect(status.free).toEqual({ gemini: false, groq: false }); // flags only, never a key
-  // The administrator's switch.
-  const share = box.getByRole("switch", { name: "Share the site's key with accounts that have none" });
+  // The administrator's switch, in the admin portal.
+  await open(page, "/admin/ai-cost");
+  const share = page.getByTestId("share-key").getByRole("switch", { name: "Share the site's key with accounts that have none" });
   await expect(share).toBeChecked();
   await share.click();
   await expect(share).not.toBeChecked();
   expect((await (await page.request.get("/api/jarvis/key")).json()).ownerSharing).toBe(false);
   expect((await page.request.patch("/api/jarvis/key", { data: { share: true } })).status()).toBe(200);
-  // Another account can't change it.
+  // The portal is the administrator's own area, with its own sidebar.
+  await expect(page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Users" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to journal" })).toBeVisible();
+  expect((await page.request.get("/admin/not-a-page")).status()).toBe(404);
+  // The control for the check below: an administrator's response carries the portal page's code.
+  expect(await (await page.request.get("/admin/users")).text()).toContain("AdminView");
+  // Another account can't change it, or even see that the portal exists.
   await signUp(page, "Second");
   expect((await page.request.patch("/api/jarvis/key", { data: { share: false } })).status()).toBe(403);
+  // Not found, with nothing of the portal in the response: not its tools, not even a reference to their code.
+  for (const path of ["/admin", "/admin/status", "/admin/users"]) expect(await (await page.request.get(path, { maxRedirects: 0 })).text(), path).not.toContain("AdminView");
+  await open(page, "/admin/users");
+  await expect(page.getByText("This page could not be found.")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Admin" })).toHaveCount(0);
+  await open(page, "/settings");
+  await expect(page.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("share-key")).toHaveCount(0);
 });

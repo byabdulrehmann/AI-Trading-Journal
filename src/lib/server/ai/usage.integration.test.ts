@@ -156,7 +156,7 @@ describe("monthly budget", () => {
     assert.equal(mail.length, 1);
     assert.equal(mail[0].to, "boss@example.test");
     assert.match(mail[0].subject, /used 80% of this month's budget/);
-    assert.match(mail[0].text, /settings#ai-cost/);
+    assert.match(mail[0].text, /admin\/ai-cost/);
     await scheduledCheck();
     assert.equal(budgetMail().length, 1, "80% is reported once");
 

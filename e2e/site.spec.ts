@@ -81,10 +81,10 @@ guarded("the early-access API rejects bad input and the hidden trap field", asyn
   expect(plain.headers().location).toContain("/contact/early-access?sent=1");
 });
 
-test("the owner reads and deletes early-access requests in Settings", async ({ page }) => {
+test("the owner reads and deletes early-access requests in the admin portal", async ({ page }) => {
   const email = uniqueEmail("ask");
   expect((await page.request.post("/api/early-access", { data: { name: "Owner check", email } })).status()).toBe(201);
-  await open(page, "/settings#early-access");
+  await open(page, "/admin/early-access");
   const list = page.getByTestId("early-access-requests");
   await expect(list).toContainText(email);
   page.once("dialog", (d) => void d.accept());

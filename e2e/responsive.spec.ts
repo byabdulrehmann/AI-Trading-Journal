@@ -50,7 +50,7 @@ test("at 375 px with no trades yet, the same screens fit too", async ({ page }) 
 });
 
 const WIDTHS = [320, 414, 768, 1024, 1280, 1366, 1536, 1920];
-const PAGES = ["/", "/day", "/journal", "/notebook", "/progress", "/playbooks", "/analytics", "/backtest", "/replay", "/calendar", "/patterns", "/market", "/news", "/jarvis", "/accounts", "/settings"];
+const PAGES = ["/", "/day", "/journal", "/notebook", "/progress", "/playbooks", "/analytics", "/backtest", "/replay", "/calendar", "/patterns", "/market", "/news", "/jarvis", "/accounts", "/settings", "/admin/status", "/admin/users"];
 
 /** What sticks out past the screen's edge, or out of its card, outside anything that scrolls sideways on purpose. */
 const breakage = (page: Page) =>

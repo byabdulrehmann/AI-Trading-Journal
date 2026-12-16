@@ -5,7 +5,7 @@ const recording = { name: "me.wav", mimeType: "audio/wav", buffer: Buffer.concat
 
 test("coach voice: an administrator saves a recording only with consent, approves it, and without a service nobody hears it", async ({ page, guard }) => {
   guard.allow(/status of 404/);
-  await open(page, "/settings#coach-voice");
+  await open(page, "/admin/coach-voice");
   const box = page.getByTestId("coach-voice");
   await expect(box.getByText(/voice service isn't set up/)).toBeVisible();
   await expect(box.getByText("No recording yet")).toBeVisible();

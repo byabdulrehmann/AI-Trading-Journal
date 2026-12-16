@@ -90,7 +90,7 @@ describe("the scheduled check", () => {
     const alerts = outbox();
     assert.deepEqual(alerts.map((m) => m.to).sort(), ["boss@example.test", "second@example.test"]);
     assert.match(alerts[0].subject, /Positioning \(CFTC\).*not working/);
-    assert.match(alerts[0].text, /\/settings#status/);
+    assert.match(alerts[0].text, /\/admin\/status/);
     assert.ok(await S.lastScheduledRun());
 
     const second = await check();

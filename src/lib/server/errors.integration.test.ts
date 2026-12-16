@@ -87,7 +87,7 @@ describe("alerts", () => {
     assert.equal(mail.length, 1);
     assert.match(mail[0].subject, /2 errors to look at/);
     assert.match(mail[0].text, /New: TypeError on \/api\/trades\/\[id\]/);
-    assert.match(mail[0].text, /settings#errors/);
+    assert.match(mail[0].text, /admin\/errors/);
 
     await scheduledCheck();
     assert.equal(outbox().filter((m) => /errors? to look at/.test(m.subject)).length, 1, "nothing new: no email");

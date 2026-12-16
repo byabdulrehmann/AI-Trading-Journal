@@ -16,6 +16,7 @@ import { TradeDrawer } from "./journal/TradeDrawer";
 import { TradeFormDialog } from "./journal/TradeForm";
 import { Toasts } from "./Toasts";
 import { BRAND } from "@/lib/brand";
+import { ADMIN_PAGES, type AdminSlug } from "@/lib/admin-pages";
 
 interface NavItem {
   href: string | null;
@@ -94,9 +95,27 @@ const SECTIONS: NavSection[] = [
   },
 ];
 
+const ADMIN_ICONS: Record<AdminSlug, string> = {
+  status: ICONS.info,
+  "ai-cost": ICONS.wallet,
+  errors: ICONS.bell,
+  users: ICONS.accounts,
+  activity: ICONS.journal,
+  signups: ICONS.plus,
+  "market-data": ICONS.market,
+  "coach-voice": ICONS.mic,
+  "early-access": ICONS.rocket,
+};
+/** The admin portal's own sidebar: it shares nothing with the journal's but the way back. */
+const ADMIN_ITEMS: NavItem[] = ADMIN_PAGES.map((p) => ({ href: `/admin/${p.slug}`, label: p.label, icon: ADMIN_ICONS[p.slug] }));
+const TO_ADMIN: NavItem = { href: "/admin", label: "Admin", icon: ICONS.gear };
+const TO_JOURNAL: NavItem = { href: "/", label: "Back to journal", icon: ICONS.left };
+const inAdmin = (pathname: string) => pathname === "/admin" || pathname.startsWith("/admin/");
+
 const isActive = (href: string, pathname: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
 export function pageTitle(pathname: string): string {
+  if (inAdmin(pathname)) return ADMIN_ITEMS.find((item) => isActive(item.href!, pathname))?.label ?? "Admin";
   for (const item of [DASHBOARD, ...SECTIONS.flatMap((x) => x.items)]) if (item.href && isActive(item.href, pathname)) return item.label;
   return `${BRAND}`;
 }
@@ -270,7 +289,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const coachEnabled = settings?.jarvis.enabled ?? true;
+  // The portal's own sidebar only for administrators: anyone else who types the address gets the journal's, and "not found".
+  const admin = inAdmin(pathname) && !!user?.isAdmin;
+  const coachEnabled = !admin && (settings?.jarvis.enabled ?? true);
   const close = () => setNavOpen(false);
 
   return (
@@ -302,7 +323,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Icon d={collapsed ? ICONS.right : ICONS.left} size={14} />
           </button>
         </div>
-        <nav className="flex-1 overflow-y-auto px-2 pb-2 [scrollbar-width:thin]">
+        <nav className="flex-1 overflow-y-auto px-2 pb-2 [scrollbar-width:thin]" aria-label={admin ? "Admin" : undefined}>
+          {admin ? (
+            <>
+              <NavLink item={TO_JOURNAL} pathname={pathname} onGo={close} />
+              <p className="mt-4 mb-1 px-3 text-[11px] font-semibold tracking-[0.08em] text-nav-muted uppercase lg:navmin:sr-only">Admin</p>
+              {ADMIN_ITEMS.map((item) => <NavLink key={item.label} item={item} pathname={pathname} onGo={close} />)}
+            </>
+          ) : (
+          <>
           <NavLink item={DASHBOARD} pathname={pathname} onGo={close} />
           {SECTIONS.map((section) => (
             <Section
@@ -328,6 +357,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
               }
             />
           ))}
+          {user?.isAdmin && <div className="mt-2 border-t border-[var(--nav-line)] pt-2"><NavLink item={TO_ADMIN} pathname={pathname} onGo={close} /></div>}
+          </>
+          )}
         </nav>
         <div className="border-t border-[var(--nav-line)] p-3 lg:navmin:px-1">
           {user && <p className="truncate px-1 text-[12.5px] text-nav-muted lg:navmin:hidden" title={user.email}>{user.name || user.email}</p>}

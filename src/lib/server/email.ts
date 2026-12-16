@@ -103,10 +103,10 @@ export const emails = {
     text: [
       `Estimated spend on the shared Anthropic key this month: $${spent.toFixed(2)} of a $${budget.toFixed(2)} budget.`,
       level >= 1
-        ? "The shared key is paused for everyone on it, administrators included, until next month. Raise the budget under Settings, AI cost, to restart it now. Accounts with their own key, and the free providers, keep working."
-        : "At 100% the shared key pauses until next month. To spend less, stop sharing the key, or lower the message limits under Settings, AI cost.",
+        ? "The shared key is paused for everyone on it, administrators included, until next month. Raise the budget under Admin, AI cost, to restart it now. Accounts with their own key, and the free providers, keep working."
+        : "At 100% the shared key pauses until next month. To spend less, stop sharing the key, or lower the message limits under Admin, AI cost.",
       "",
-      `See who and what drives it under Settings, AI cost: ${appLink("/settings#ai-cost")}`,
+      `See who and what drives it under Admin, AI cost: ${appLink("/admin/ai-cost")}`,
     ].join("\n") + sign,
   }),
   newErrors: (to: string, groups: { kind: string; route: string; name: string; message: string; count: number; isNew: boolean }[]): Email => ({
@@ -115,7 +115,7 @@ export const emails = {
     text: [
       ...groups.map((g) => `- ${g.isNew ? "New" : `Now ${g.count.toLocaleString("en-US")} times`}: ${g.name} on ${g.route}${g.kind === "browser" ? " (in the browser)" : ""}\n  ${g.message.slice(0, 200)}`),
       "",
-      `See them all, and mark them fixed, under Settings, Errors: ${appLink("/settings#errors")}`,
+      `See them all, and mark them fixed, under Admin, Errors: ${appLink("/admin/errors")}`,
     ].join("\n") + sign,
   }),
   statusChanged: (to: string, broken: { label: string; detail: string }[], recovered: { label: string }[]): Email => ({
@@ -124,7 +124,7 @@ export const emails = {
     text: [
       ...(broken.length ? ["Not working:", ...broken.map((c) => `- ${c.label}: ${c.detail}`), ""] : []),
       ...(recovered.length ? ["Working again:", ...recovered.map((c) => `- ${c.label}`), ""] : []),
-      `See every check under Settings, System status: ${appLink("/settings#status")}`,
+      `See every check under Admin, System status: ${appLink("/admin/status")}`,
     ].join("\n") + sign,
   }),
 };

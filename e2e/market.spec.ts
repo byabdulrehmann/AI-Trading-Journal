@@ -17,7 +17,7 @@ test("the Market page shows the CFTC positioning scorecard, or says why it can't
 
 test("a malformed FRED key is refused before FRED is asked, the key never comes back, and the Market page says how to add one", async ({ page, guard }) => {
   guard.allow(/status of 422/);
-  await open(page, "/settings#market-data");
+  await open(page, "/admin/market-data");
   const section = page.getByTestId("fred-key");
   await expect(section.getByText("not set")).toBeVisible();
   await section.getByLabel("FRED API key").fill("not-a-key");
