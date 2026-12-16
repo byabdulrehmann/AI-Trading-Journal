@@ -762,8 +762,13 @@ function FreeAiKeys() {
 }
 
 function AiKey({ isAdmin }: { isAdmin: boolean }) {
-  const { data, reload } = useFetch<{ ownKey: boolean; using: "own" | "owner" | "none"; ownerSharing: boolean; ownerHasKey: boolean }>("/api/jarvis/key");
-  const using = { own: "Your own key: you pay Anthropic for what you use.", owner: "The site's key, shared with this account.", none: "No Anthropic key: the AI Coach uses one of the free providers." } as const;
+  const { data, reload } = useFetch<{ ownKey: boolean; using: "own" | "owner" | "paused" | "none"; ownerSharing: boolean; ownerHasKey: boolean }>("/api/jarvis/key");
+  const using = {
+    own: "Your own key: you pay Anthropic for what you use.",
+    owner: "The site's key, shared with this account.",
+    paused: "None for now: the site's key has reached this month's budget. Add your own key, or use one of the free providers.",
+    none: "No Anthropic key: the AI Coach uses one of the free providers.",
+  } as const;
 
   return (
     <Section id="ai-key" title="Anthropic key" description="The Anthropic key the AI Coach uses for this account. A saved key is stored encrypted and never shown again, not even to you.">
@@ -786,7 +791,7 @@ function AiKey({ isAdmin }: { isAdmin: boolean }) {
                   checked={data.ownerSharing}
                   disabled={busy}
                   onChange={(share) => void call({ method: "PATCH", json: { share } }, share ? "The site's key is shared." : "The site's key is no longer shared.")}
-                  description={data.ownerHasKey ? "The site's key is ANTHROPIC_API_KEY on the server; administrators always use it. Shared, it's capped at 30 messages a minute and 500 a day per account." : "ANTHROPIC_API_KEY isn't set on the server, so there's nothing to share yet."}
+                  description={data.ownerHasKey ? "The site's key is ANTHROPIC_API_KEY on the server; administrators always use it. Shared, each account is held to the message limits under AI cost." : "ANTHROPIC_API_KEY isn't set on the server, so there's nothing to share yet."}
                 />
               )
             }
@@ -1011,10 +1016,12 @@ function AiBudget({ budget, spent, reload }: { budget: number | null; spent: num
   const used = budget ? spent / budget : 0;
   return (
     <div className="space-y-2">
+      <p className="text-[13.5px] font-medium text-ink">{"Monthly budget for the site's key"}</p>
+      <p className="text-[13px] text-ink-soft">{"Administrators are emailed at 80%. At 100% the site's key pauses for everyone on it, administrators included, until next month or until you raise the budget. Accounts with their own key, and the free providers, keep working."}</p>
       {budget && (
         <div>
           <p className={cx("num text-[13px]", used >= 1 ? "text-loss" : used >= 0.8 ? "text-warn" : "text-ink-soft")}>
-            {usd(spent)} of a {money(budget)} monthly budget ({Math.round(used * 100)}%){used >= 1 ? ": over budget" : ""}
+            {usd(spent)} of a {money(budget)} monthly budget ({Math.round(used * 100)}%){used >= 1 ? ": the site's key is paused" : ""}
           </p>
           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Budget used this month" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(used * 100))}>
             <div className={cx("h-full rounded-full", used >= 1 ? "bg-loss" : used >= 0.8 ? "bg-warn" : "bg-accent")} style={{ width: `${Math.min(100, used * 100)}%` }} />
@@ -1022,7 +1029,7 @@ function AiBudget({ budget, spent, reload }: { budget: number | null; spent: num
         </div>
       )}
       <form onSubmit={(e) => (e.preventDefault(), void save(Number(value)))} className="grid gap-3 sm:grid-cols-[minmax(0,12rem)_auto_auto] sm:items-end">
-        <Field label="Monthly budget (US$)" hint="Every administrator is emailed at 80% and 100%. The key keeps working." error={error ?? undefined}>
+        <Field label="Monthly budget (US$)" error={error ?? undefined}>
           {(p) => <input {...p} type="number" inputMode="decimal" min="0.01" step="0.01" className={inputClass} value={value} onChange={(e) => setValue(e.target.value)} required />}
         </Field>
         <Button type="submit" disabled={busy}>Save budget</Button>

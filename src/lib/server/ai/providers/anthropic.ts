@@ -1,6 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import { currentAiKey } from "../key";
+import { aiBudgetStopped, currentAiKey } from "../key";
 import { recordUsage, type Usage } from "../usage";
 import { ProviderError, type JarvisProvider, type ModelInfo, type StreamRequest } from "../types";
 
@@ -19,10 +19,12 @@ const EFFORT_MODEL = /^claude-(fable|mythos|opus|sonnet|haiku)-5|^claude-opus-4-
 const clients = new Map<string, Anthropic>();
 const modelCache = new Map<string, { at: number; models: ModelInfo[] }>();
 const NO_KEY = "No Anthropic key for this account. Add your own in Settings, or pick one of the free providers.";
+const BUDGET_STOP = "The site's AI key has reached this month's budget, so it's paused until next month. Add your own key in Settings, or pick one of the free providers.";
+const noKey = () => (aiBudgetStopped() ? BUDGET_STOP : NO_KEY);
 
 function getClient(): { client: Anthropic; key: string } {
   const key = currentAiKey("anthropic");
-  if (!key) throw new ProviderError(NO_KEY, "not_configured");
+  if (!key) throw new ProviderError(noKey(), "not_configured");
   // 60 s per attempt, at most 2 retries (408/409/429/5xx and connection errors).
   if (!clients.has(key)) clients.set(key, new Anthropic({ apiKey: key, timeout: 60_000, maxRetries: 2 }));
   return { client: clients.get(key)!, key };
@@ -54,7 +56,7 @@ export const anthropicProvider: JarvisProvider = {
   defaultModel: DEFAULT_MODEL,
 
   status() {
-    return currentAiKey("anthropic") ? { configured: true, external: true } : { configured: false, external: true, reason: NO_KEY };
+    return currentAiKey("anthropic") ? { configured: true, external: true } : { configured: false, external: true, reason: noKey() };
   },
 
   async listModels(signal) {

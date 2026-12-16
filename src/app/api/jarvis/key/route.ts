@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { rateLimited, requireAdmin, requireUser } from "@/lib/server/auth";
-import { FREE_KEY_PROVIDERS, hasFreeKey, hasOwnKey, keyFor, saveFreeKey, saveOwnKey, setSharingOwnerKey, sharingOwnerKey, withGivenKey } from "@/lib/server/ai/key";
+import { FREE_KEY_PROVIDERS, hasFreeKey, hasOwnKey, keyFor, saveFreeKey, saveOwnKey, setSharingOwnerKey, sharingOwnerKey, stoppedByBudget, withGivenKey } from "@/lib/server/ai/key";
 import { getProvider } from "@/lib/server/ai/registry";
 import { ProviderError } from "@/lib/server/ai/types";
 import { audit } from "@/lib/server/repo/audit";
@@ -13,7 +13,7 @@ export async function GET() {
   const using = await keyFor(user.id);
   return json({
     ownKey: await hasOwnKey(user.id),
-    using: using ? (using.own ? "own" : "owner") : "none",
+    using: using ? (using.own ? "own" : "owner") : (await stoppedByBudget(user.id)) ? "paused" : "none",
     ownerSharing: await sharingOwnerKey(),
     ownerHasKey: !!process.env.ANTHROPIC_API_KEY,
     free: Object.fromEntries(await Promise.all(FREE_KEY_PROVIDERS.map(async (p) => [p, await hasFreeKey(user.id, p)]))),

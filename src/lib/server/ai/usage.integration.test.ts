@@ -42,9 +42,9 @@ registerHooks({
 
 const { all, closeDb, run } = await import("../db");
 const A = await import("../auth");
-const { saveOwnKey, withAiKey } = await import("./key");
+const { keyFor, saveOwnKey, stoppedByBudget, withAiKey } = await import("./key");
 const { anthropicProvider } = await import("./providers/anthropic");
-const { budgetToReport, costReport, estimateCost, getBudget, getLimits, DEFAULT_LIMITS } = await import("./usage");
+const { budgetReached, budgetToReport, costReport, estimateCost, getBudget, getLimits, DEFAULT_LIMITS } = await import("./usage");
 const { scheduledCheck } = await import("../status");
 const { deleteUser } = await import("../admin-users");
 
@@ -165,12 +165,33 @@ describe("monthly budget", () => {
     await scheduledCheck();
     mail = budgetMail();
     assert.equal(mail.length, 2);
-    assert.match(mail[1].subject, /over this month's budget/);
+    assert.match(mail[1].subject, /paused: this month's budget is used/);
     await scheduledCheck();
     assert.equal(budgetMail().length, 2, "100% is reported once");
 
     const nextMonth = new Date(Date.now() + 40 * 86_400_000);
     assert.equal(await budgetToReport(nextMonth), null, "a new month starts from nothing spent");
+  });
+
+  test("once it's used, the shared key pauses for everyone on it until next month or a higher budget", async () => {
+    assert.ok((await costReport()).thisMonth.costUsd >= (await getBudget())!, "the test above left this month over budget");
+    assert.equal(await keyFor(ids.boss), null, "administrators included");
+    assert.equal(await stoppedByBudget(ids.boss), true);
+    const before = (await all("SELECT 1 FROM ai_usage")).length;
+    await assert.rejects(ask(ids.boss), /reached this month's budget/, "says why, not just 'no key'");
+    assert.equal((await all("SELECT 1 FROM ai_usage")).length, before, "nothing more is spent");
+
+    assert.deepEqual(await keyFor(ids.ownkey), { key: "sk-ant-their-own-key", own: true }, "an account's own key keeps working");
+    assert.equal(await stoppedByBudget(ids.ownkey), false);
+
+    g.__cookie = tokens.boss;
+    const keyRoute = (await import("@/app/api/jarvis/key/route")) as { GET: () => Promise<Response> };
+    assert.equal(((await (await keyRoute.GET()).json()) as { using: string }).using, "paused");
+
+    assert.equal(await budgetReached(new Date(Date.now() + 40 * 86_400_000)), false, "next month starts again");
+    assert.equal((await put(1000)).status, 200);
+    assert.equal((await keyFor(ids.boss))?.own, false, "a higher budget restarts it at once");
+    assert.equal(await ask(ids.boss), "Hold your stops.");
   });
 });
 

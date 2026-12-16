@@ -121,11 +121,24 @@ export async function setBudget(usd: number | null) {
  * The highest budget level this month's spend has reached and nobody was told about yet, or null. `markReported` is
  * called once the email went out, so a level is reported once a month; a new month starts again from zero.
  */
+/** Estimated shared-key spend in `at`'s month (UTC), in dollars. */
+const monthSpend = async (at: Date) => (await all<{ c: number }>("SELECT COALESCE(SUM(cost_usd), 0) AS c FROM ai_usage WHERE created_at LIKE ?", `${at.toISOString().slice(0, 7)}%`))[0].c;
+
+/**
+ * True once this month's spend reaches the budget: the shared key then stops until next month or a higher budget.
+ * shortcut: replies already streaming when it's reached still finish, so the bill can go a little over; a reservation
+ * per request would close that gap if it ever matters.
+ */
+export async function budgetReached(at = new Date()) {
+  const budget = await getBudget();
+  return !!budget && (await monthSpend(at)) >= budget;
+}
+
 export async function budgetToReport(at = new Date()): Promise<{ level: number; spent: number; budget: number; markReported: () => Promise<void> } | null> {
   const budget = await getBudget();
   if (!budget) return null;
   const month = at.toISOString().slice(0, 7);
-  const spent = (await all<{ c: number }>("SELECT COALESCE(SUM(cost_usd), 0) AS c FROM ai_usage WHERE created_at LIKE ?", `${month}%`))[0].c;
+  const spent = await monthSpend(at);
   const level = [...BUDGET_LEVELS].reverse().find((l) => spent >= budget * l);
   if (!level) return null;
   const [doneMonth, doneLevel] = ((await getSetting(BUDGET_ALERTED)) ?? "").split("|");

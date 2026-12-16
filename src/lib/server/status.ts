@@ -110,8 +110,8 @@ async function aiBudget(): Promise<Check> {
   if (!budget) return { ...base, state: "off", detail: "No monthly budget set: set one under AI cost." };
   const spent = (await costReport()).thisMonth.costUsd;
   const detail = `$${spent.toFixed(2)} of $${budget.toFixed(2)} this month.`;
-  // Not "down": the budget email already went out, and the key keeps working.
-  return { ...base, state: spent >= budget * 0.8 ? "warn" : "ok", detail: spent >= budget ? `Over budget: ${detail}` : detail };
+  // Not "down": pausing is the budget doing its job, and the budget email already went out.
+  return { ...base, state: spent >= budget * 0.8 ? "warn" : "ok", detail: spent >= budget ? `The site's key is paused until next month: ${detail}` : detail };
 }
 
 async function serverErrors(): Promise<Check> {
