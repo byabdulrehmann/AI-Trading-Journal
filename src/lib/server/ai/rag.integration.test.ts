@@ -16,7 +16,7 @@ const N = await import("../repo/notes");
 const D = await import("../repo/daily");
 const P = await import("../repo/playbooks");
 const { getSettings } = await import("../repo/settings");
-const { retrieve } = await import("./rag");
+const { chunk, retrieve } = await import("./rag");
 const { buildContext } = await import("./context");
 const { systemPrompt } = await import("./prompt");
 const { TradeInput, DailyInput } = await import("@/lib/domain/types");
@@ -50,7 +50,10 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const ask = (user: number, q: string, sharing: "metrics" | "trades" | "trades_with_notes" = "trades_with_notes") => retrieve(user, q, sharing, 8);
+const searchAll = (user: number, q: string, sharing: "metrics" | "trades" | "trades_with_notes" = "trades_with_notes") => retrieve(user, q, sharing, 8);
+/** The user's own records only: the shared help pages come back for everyone and have their own test. */
+const ask = async (user: number, q: string, sharing: "metrics" | "trades" | "trades_with_notes" = "trades_with_notes") =>
+  (await searchAll(user, q, sharing)).filter((h) => h.kind !== "help" && h.kind !== "kb");
 
 describe("retrieval over the user's own records", () => {
   test("finds the matching trade, journal day, note and playbook", async () => {
@@ -98,8 +101,35 @@ describe("the coach answers from what it found", () => {
 
   test("with trades shared but not notes, nothing written reaches the prompt", async () => {
     const settings = { ...await getSettings(owner), jarvis: { ...(await getSettings(owner)).jarvis, sharing: "trades" as const } };
-    const ctx = await buildContext(owner, settings, null, undefined, await ask(owner, "gold stop news", "trades"));
-    assert.equal(ctx.retrievedRecords.length, 0);
+    const ctx = await buildContext(owner, settings, null, undefined, await searchAll(owner, "gold stop news", "trades"));
+    assert.ok(ctx.retrievedRecords.every((r) => /^(help page|guide) /.test(r.source)));
     assert.doesNotMatch(systemPrompt(ctx), /Chased the spike|Stop discipline|Broke my news rule/);
   });
 });
+
+describe("the shared help pages", () => {
+  test("answer how-to questions for every account, whatever its sharing level", async () => {
+    const hits = await searchAll(other, "How do I connect MetaTrader 5 with the connector token?", "metrics");
+    assert.ok(hits.length > 0 && hits.every((h) => h.kind === "help" || h.kind === "kb"));
+    assert.match(hits[0].ref, /adding-trades#Connecting MetaTrader/);
+  });
+
+  test("are chunked and stored once, with no owner", async () => {
+    const rows = (await all("SELECT DISTINCT user_id FROM rag_chunks WHERE kind = 'help'")) as { user_id: number | null }[];
+    assert.deepEqual(rows.map((r) => r.user_id), [null]);
+  });
+});
+
+describe("chunking", () => {
+  test("a long record splits at sentences, each chunk keeps the title and overlaps the one before", () => {
+    const text = `My long note
+${Array.from({ length: 40 }, (_, i) => `Sentence number ${i} about stops and gold.`).join(" ")}`;
+    const parts = chunk(text, 300, 60);
+    assert.ok(parts.length > 3);
+    assert.ok(parts.every((p) => p.startsWith("My long note\n") && p.length <= 300));
+    const lastOfFirst = parts[0].split(" ").slice(-3).join(" ");
+    assert.ok(parts[1].includes(lastOfFirst), "overlap");
+    assert.deepEqual(chunk("short"), ["short"]);
+  });
+});
+

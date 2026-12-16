@@ -103,10 +103,13 @@ export async function buildContext(userId: number, settings: Settings, focusTrad
   const tradeIds = [...new Set(retrieved.filter((h) => h.kind === "trade" || h.kind === "trade_note").map((h) => Number(h.ref)))].filter((id) => id !== focus?.id);
   const retrievedTrades = withTrades ? (await Promise.all(tradeIds.map((id) => getTrade(userId, id)))).flatMap((t) => (t ? [t] : [])).map((t) => toContextTrade(t, currencyOf(t), withNotes)) : [];
   const SOURCE = { journal: "journal day", note: "notebook page", playbook: "playbook" } as const;
-  const retrievedRecords = withNotes
-    ? retrieved.flatMap((h) => (h.kind === "journal" || h.kind === "note" || h.kind === "playbook" ? [{ source: `${SOURCE[h.kind]} ${h.ref}`, text: h.text.slice(0, RECORD_CHARS) }] : []))
-    : [];
+  const retrievedRecords = [
+    ...(withNotes ? retrieved.flatMap((h) => (h.kind === "journal" || h.kind === "note" || h.kind === "playbook" ? [{ source: `${SOURCE[h.kind]} ${h.ref}`, text: h.text.slice(0, RECORD_CHARS) }] : [])) : []),
+    // The app's help and the owner's guides hold no one's personal data, so they come whatever the sharing setting.
+    ...retrieved.flatMap((h) => (h.kind === "help" || h.kind === "kb" ? [{ source: `${h.kind === "help" ? "help page" : "guide"} "${h.text.split("\n")[0]}"`, text: h.text.slice(h.text.indexOf("\n") + 1, RECORD_CHARS) }] : [])),
+  ];
 
+  const ownRecords = retrievedRecords.filter((r) => !/^(help page|guide) /.test(r.source)).length;
   const disclosure = [
     `Summary metrics (counts, P&L totals, win rate, R statistics)${otherCurrencies.length ? ` for your ${currency} accounts only` : ""}`,
     behaviouralInsights ? `${patterns.length} detected pattern(s) with their evidence trade ids` : "No behavioural patterns (turned off)",
@@ -115,9 +118,10 @@ export async function buildContext(userId: number, settings: Settings, focusTrad
       : "No individual trades (sharing set to metrics only)",
     memoryEnabled ? `${memories.length} active memory item(s)` : "No memories (memory turned off)",
     focus ? `The trade you asked about (#${focus.id})` : null,
-    retrievedTrades.length + retrievedRecords.length
-      ? `${retrievedTrades.length + retrievedRecords.length} of your records found for this question (${[retrievedTrades.length && "trades", retrievedRecords.length && "journal days, notebook pages or playbooks"].filter(Boolean).join(", ")}), searched within your own journal`
+    retrievedTrades.length + ownRecords
+      ? `${retrievedTrades.length + ownRecords} of your records found for this question (${[retrievedTrades.length && "trades", ownRecords && "journal days, notebook pages or playbooks"].filter(Boolean).join(", ")}), searched within your own journal`
       : null,
+    retrievedRecords.length - ownRecords ? `${retrievedRecords.length - ownRecords} of the app's help or guide pages` : null,
     "Your coaching style preference and display name",
     "Public CFTC positioning and FRED macro scores, surprise scores from your economic calendar, and seasonality and trend from your MT5 daily prices",
   ].filter((x): x is string => x !== null);
