@@ -49,7 +49,7 @@ const service: Server = createServer((req, res) => {
 });
 
 const { closeDb, run } = await import("./db");
-const { createUser } = await import("./auth");
+const { authenticate, createUser } = await import("./auth");
 const V = await import("./voice");
 const routes = { reference: await import("@/app/api/voice/reference/route"), speak: await import("@/app/api/voice/speak/route") };
 
@@ -72,6 +72,8 @@ before(async () => {
   await new Promise<void>((ok) => service.listen(0, "127.0.0.1", ok));
   port = (service.address() as { port: number }).port;
   admin = (await createUser("admin@example.test", "correct horse battery", "Admin")) as U;
+  await run("UPDATE users SET email_verified_at = ? WHERE id = ?", new Date().toISOString(), admin.id); // admins need a confirmed email
+  admin = (await authenticate("admin@example.test", "correct horse battery"))!;
   member = (await createUser("member@example.test", "correct horse battery", "Member")) as U;
 });
 after(async () => {

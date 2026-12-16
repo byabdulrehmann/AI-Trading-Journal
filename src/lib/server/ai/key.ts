@@ -1,5 +1,5 @@
 import "server-only";
-import { isAdminEmail } from "../auth";
+import { isAdmin } from "../auth";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { getSetting, one, putSetting, run } from "../db";
 import { decrypt, encrypt } from "../crypto";
@@ -50,8 +50,10 @@ export async function saveFreeKey(userId: number, provider: FreeKeyProvider, key
  * The key for this user and whether it's their own. Null when they have none and can't use the site's shared key
  * (ANTHROPIC_API_KEY: administrators always, others when shared), or this month's AI budget is used up.
  */
+type KeyRow = { email: string; email_verified_at: string | null; anthropic_key_cipher: string | null };
+
 export async function keyFor(userId: number): Promise<{ key: string; own: boolean } | null> {
-  const row = (await one("SELECT email, anthropic_key_cipher FROM users WHERE id = ?", userId)) as { email: string; anthropic_key_cipher: string | null } | undefined;
+  const row = (await one("SELECT email, email_verified_at, anthropic_key_cipher FROM users WHERE id = ?", userId)) as KeyRow | undefined;
   if (!row) return null;
   if (row.anthropic_key_cipher) {
     try {
@@ -61,13 +63,13 @@ export async function keyFor(userId: number): Promise<{ key: string; own: boolea
     }
   }
   const shared = process.env.ANTHROPIC_API_KEY;
-  return shared && (isAdminEmail(row.email) || await sharingOwnerKey()) && !(await budgetReached()) ? { key: shared, own: false } : null;
+  return shared && (isAdmin(row.email, row.email_verified_at) || await sharingOwnerKey()) && !(await budgetReached()) ? { key: shared, own: false } : null;
 }
 
 /** Whether this account would be on the shared key but for this month's AI budget. */
 export async function stoppedByBudget(userId: number): Promise<boolean> {
-  const row = (await one("SELECT email, anthropic_key_cipher FROM users WHERE id = ?", userId)) as { email: string; anthropic_key_cipher: string | null } | undefined;
-  return !!row && !row.anthropic_key_cipher && !!process.env.ANTHROPIC_API_KEY && (isAdminEmail(row.email) || await sharingOwnerKey()) && await budgetReached();
+  const row = (await one("SELECT email, email_verified_at, anthropic_key_cipher FROM users WHERE id = ?", userId)) as KeyRow | undefined;
+  return !!row && !row.anthropic_key_cipher && !!process.env.ANTHROPIC_API_KEY && (isAdmin(row.email, row.email_verified_at) || await sharingOwnerKey()) && await budgetReached();
 }
 
 /** Runs `fn` with this user's keys as the ones the providers see, through everything `fn` awaits or streams. Keys are read once, up front. */

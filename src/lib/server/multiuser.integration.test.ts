@@ -14,9 +14,10 @@ process.env.ADMIN_EMAILS = "Owner@Example.test";
 const { createUser } = await import("./auth");
 const { currentAiKey, hasFreeKey, keyFor, saveFreeKey, saveOwnKey, setSharingOwnerKey, withAiKey } = await import("./ai/key");
 
-const { one } = await import("./db");
+const { one, run } = await import("./db");
 
 const owner = (await createUser("owner@example.test", "correct horse battery", "Owner")) as { id: number };
+await run("UPDATE users SET email_verified_at = ? WHERE id = ?", new Date().toISOString(), owner.id); // admins need a confirmed email
 const other = (await createUser("other@example.test", "correct horse battery", "Other")) as { id: number };
 
 describe("whose Anthropic key a request uses", () => {

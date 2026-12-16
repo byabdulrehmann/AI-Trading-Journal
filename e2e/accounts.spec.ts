@@ -1,18 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
-import { expect, guarded as test, PASSWORD, uniqueEmail } from "./helpers";
+import { expect, linkIn, mail, newest, guarded as test, PASSWORD, uniqueEmail } from "./helpers";
 
-/** The server writes account emails here instead of sending them (APP_OUTBOX_DIR in playwright.config.ts). */
-const OUTBOX = path.join(process.env.E2E_DATA_DIR!, "outbox");
-type Sent = { to: string; subject: string; text: string };
-const mail = (to: string): Sent[] =>
-  existsSync(OUTBOX) ? readdirSync(OUTBOX).sort().map((f) => JSON.parse(readFileSync(path.join(OUTBOX, f), "utf8")) as Sent).filter((m) => m.to === to) : [];
-/** The newest email to `to` whose subject matches, once it has arrived. */
-async function newest(to: string, subject: RegExp): Promise<Sent> {
-  await expect.poll(() => mail(to).filter((m) => subject.test(m.subject)).length, { timeout: 15_000 }).toBeGreaterThan(0);
-  return mail(to).filter((m) => subject.test(m.subject)).at(-1)!;
-}
-const linkIn = (m: Sent) => /http:\/\/localhost:3107\/[a-z-]+#[A-Za-z0-9_-]+/.exec(m.text)![0];
 
 // One account for every flow: sign-ups are rate limited, and the suite already makes several.
 test("an account's emails: confirm the address, reset by link, a new-browser alert, then delete the account", async ({ page, browser, guard }) => {

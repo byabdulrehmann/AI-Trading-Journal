@@ -46,7 +46,7 @@ GitHub Actions secrets. Never in git, chat, tickets or screenshots.
    cp .env.example .env && chmod 600 .env   # fill it in
    docker compose --profile https up -d --build      # add --profile voice for the coach's voice
    ```
-4. **Check**: `curl https://<domain>/api/health` answers `{"ok":true}`. Sign up with an address in `ADMIN_EMAILS`.
+4. **Check**: `curl https://<domain>/api/health` answers `{"ok":true}`. Sign up with an address in `ADMIN_EMAILS`, then click the confirmation email: admin rights start only once the address is confirmed, so nobody can claim them by signing up first.
 5. **Uptime and alerts**:
    - The app checks itself every 15 minutes: database, email, voice, AI key and every market-data feed (refreshing
      the feeds as it goes). It emails everyone in `ADMIN_EMAILS` once when a part stops working and once when it works

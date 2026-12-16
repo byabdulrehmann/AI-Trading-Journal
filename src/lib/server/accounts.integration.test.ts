@@ -42,11 +42,18 @@ let n = 0;
 const newUser = async (email = `u${++n}@example.test`) => (await A.createUser(email, PASSWORD, "")) as Exclude<Awaited<ReturnType<typeof A.createUser>>, "taken">;
 
 describe("administrators", () => {
-  test("come from ADMIN_EMAILS, in any case; nobody else is one, the first account included", async () => {
+  test("come from ADMIN_EMAILS, in any case, once the email is confirmed; nobody else is one, the first account included", async () => {
     const first = await newUser("first@example.test");
     const boss = await newUser("boss@example.test");
     assert.equal(first.isAdmin, false);
-    assert.equal(boss.isAdmin, true);
+    assert.equal(boss.isAdmin, false, "not before the email is confirmed: whoever typed the address may not own it");
+    const signIn = async (email: string) => (await A.authenticate(email, PASSWORD))!;
+    assert.equal((await signIn("boss@example.test")).isAdmin, false);
+    await A.sendVerification(boss);
+    assert.equal(await A.verifyEmail(lastLink().token), true);
+    assert.equal((await signIn("boss@example.test")).isAdmin, true);
+    await run("UPDATE users SET email_verified_at = ? WHERE id = ?", new Date().toISOString(), first.id);
+    assert.equal((await signIn("first@example.test")).isAdmin, false, "confirming doesn't make an unlisted address an admin");
     assert.equal(A.isAdminEmail("OTHER-ADMIN@example.test"), true);
     assert.equal(A.isAdminEmail("someone@example.test"), false);
   });

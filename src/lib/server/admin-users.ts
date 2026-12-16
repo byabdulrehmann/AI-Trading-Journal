@@ -1,6 +1,6 @@
 import "server-only";
 import { all, now, one, run, tx } from "./db";
-import { isAdminEmail, requestPasswordReset } from "./auth";
+import { isAdmin, requestPasswordReset } from "./auth";
 import { audit } from "./repo/audit";
 import { deleteAllData } from "./repo/journal";
 import { emails, notify } from "./email";
@@ -47,7 +47,7 @@ export async function listUsers(query: string, offset: number): Promise<{ users:
       createdAt: r.created_at as string,
       emailVerified: !!r.email_verified_at,
       suspendedAt: (r.suspended_at as string | null) ?? null,
-      isAdmin: isAdminEmail(r.email as string),
+      isAdmin: isAdmin(r.email as string, r.email_verified_at),
       lastSignInAt: (r.last_sign_in_at as string | null) ?? null,
       trades: Number(r.trades),
       coachMessages: Number(r.coach_messages),
@@ -60,9 +60,10 @@ type Outcome = { ok: true } | { ok: false; status: number; error: string };
 /** The account an administrator may suspend or delete: not their own, and not another administrator's. */
 async function target(adminId: number, userId: number): Promise<{ id: number; email: string } | Exclude<Outcome, { ok: true }>> {
   if (userId === adminId) return { ok: false, status: 400, error: "You can't do that to your own account." };
-  const row = await one<{ id: number; email: string }>("SELECT id, email FROM users WHERE id = ?", userId);
+  const row = await one<{ id: number; email: string; email_verified_at: string | null }>("SELECT id, email, email_verified_at FROM users WHERE id = ?", userId);
   if (!row) return { ok: false, status: 404, error: "Account not found." };
-  if (isAdminEmail(row.email)) return { ok: false, status: 400, error: "That's an administrator. Remove them from ADMIN_EMAILS first." };
+  // An unconfirmed account on an admin address isn't protected: it may be someone squatting the address.
+  if (isAdmin(row.email, row.email_verified_at)) return { ok: false, status: 400, error: "That's an administrator. Remove them from ADMIN_EMAILS first." };
   return row;
 }
 

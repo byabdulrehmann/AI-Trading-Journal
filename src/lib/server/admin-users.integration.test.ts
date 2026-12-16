@@ -45,6 +45,7 @@ async function signIn(id: number) {
 const as = (id: number) => (g.__cookie = sessions[id]);
 const make = async (email: string) => {
   const u = (await A.createUser(email, PASSWORD, "")) as User;
+  await run("UPDATE users SET email_verified_at = ? WHERE id = ?", new Date().toISOString(), u.id); // admins need a confirmed email
   await signIn(u.id);
   return u;
 };

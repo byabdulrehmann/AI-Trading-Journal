@@ -1,4 +1,4 @@
-import { expect, guarded as test, OWNER_EMAIL as email, PASSWORD } from "./helpers";
+import { expect, linkIn, newest, guarded as test, OWNER_EMAIL as email, PASSWORD } from "./helpers";
 
 test("first-time setup creates an account, then sign out, wrong password and sign in", async ({ page, guard }) => {
   guard.allow(/status of 401/, /status of 422/);
@@ -53,4 +53,11 @@ test("first-time setup creates an account, then sign out, wrong password and sig
 
   await page.reload();
   await expect(page.locator("aside").getByText("Owner", { exact: true })).toBeVisible();
+
+  // An address in ADMIN_EMAILS is an administrator only once its email is confirmed.
+  const isAdmin = async () => ((await (await page.request.get("/api/auth/me")).json()) as { user: { isAdmin: boolean } }).user.isAdmin;
+  expect(await isAdmin()).toBe(false);
+  await page.goto(linkIn(await newest(email, /Confirm your email/)));
+  await expect(page.getByRole("heading", { name: "Email confirmed" })).toBeVisible();
+  expect(await isAdmin()).toBe(true);
 });

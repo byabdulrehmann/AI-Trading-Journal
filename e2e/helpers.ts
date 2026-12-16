@@ -1,3 +1,5 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import { seedJournal } from "./fixtures/journal";
 
@@ -8,6 +10,18 @@ export const PASSWORD = "correct horse battery";
 export const uniqueEmail = (who = "user") => `${who}-${Date.now()}-${++userCounter}@example.test`;
 /** The account first-run.spec.ts creates through the setup screen. */
 export const OWNER_EMAIL = "owner@example.test";
+
+/** The server writes account emails here instead of sending them (APP_OUTBOX_DIR in playwright.config.ts). */
+const OUTBOX = path.join(process.env.E2E_DATA_DIR!, "outbox");
+type Sent = { to: string; subject: string; text: string };
+export const mail = (to: string): Sent[] =>
+  existsSync(OUTBOX) ? readdirSync(OUTBOX).sort().map((f) => JSON.parse(readFileSync(path.join(OUTBOX, f), "utf8")) as Sent).filter((m) => m.to === to) : [];
+/** The newest email to `to` whose subject matches, once it has arrived. */
+export async function newest(to: string, subject: RegExp): Promise<Sent> {
+  await expect.poll(() => mail(to).filter((m) => subject.test(m.subject)).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  return mail(to).filter((m) => subject.test(m.subject)).at(-1)!;
+}
+export const linkIn = (m: Sent) => /http:\/\/localhost:3107\/[a-z-]+#[A-Za-z0-9_-]+/.exec(m.text)![0];
 
 /**
  * Another user through the signup API, from an address of its own: signups are capped per visitor every 15 minutes, and a
