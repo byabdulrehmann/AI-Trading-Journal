@@ -133,3 +133,16 @@ export async function budgetToReport(at = new Date()): Promise<{ level: number; 
   return { level, spent, budget, markReported: () => putSetting(BUDGET_ALERTED, `${month}|${level}`) };
 }
 
+
+/* ---------- message limits ---------- */
+
+const LIMITS = "install:ai-limits";
+/** Messages per account on the shared key or the free models. An account's own key has no limit. */
+export const DEFAULT_LIMITS = { perMinute: 30, perDay: 500 };
+export type MessageLimits = typeof DEFAULT_LIMITS;
+
+export async function getLimits(): Promise<MessageLimits> {
+  const saved = JSON.parse((await getSetting(LIMITS)) ?? "{}") as Partial<MessageLimits>;
+  return { ...DEFAULT_LIMITS, ...saved };
+}
+export const setLimits = (limits: MessageLimits) => putSetting(LIMITS, JSON.stringify(limits));

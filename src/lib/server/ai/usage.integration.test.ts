@@ -44,7 +44,7 @@ const { all, closeDb, run } = await import("../db");
 const A = await import("../auth");
 const { saveOwnKey, withAiKey } = await import("./key");
 const { anthropicProvider } = await import("./providers/anthropic");
-const { budgetToReport, costReport, estimateCost, getBudget } = await import("./usage");
+const { budgetToReport, costReport, estimateCost, getBudget, getLimits, DEFAULT_LIMITS } = await import("./usage");
 const { scheduledCheck } = await import("../status");
 const { deleteUser } = await import("../admin-users");
 
@@ -174,3 +174,37 @@ describe("monthly budget", () => {
   });
 });
 
+describe("message limits", () => {
+  const putLimits = async (limits: unknown) => {
+    const route = (await import("@/app/api/admin/ai-limits/route")) as { PUT: (req: Request) => Promise<Response> };
+    return route.PUT(new Request("http://localhost/api/admin/ai-limits", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(limits) }));
+  };
+  const chat = async (cookie: string) => {
+    g.__cookie = cookie;
+    const route = (await import("@/app/api/jarvis/chat/route")) as { POST: (req: Request) => Promise<Response> };
+    const res = await route.POST(new Request("http://localhost/api/jarvis/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "How did my week go?" }) }));
+    await res.text(); // let the reply finish, so the next message isn't refused as "still answering"
+    return res.status;
+  };
+
+  test("start at 30 a minute and 500 a day; only administrators change them, within sensible bounds", async () => {
+    assert.deepEqual(await getLimits(), DEFAULT_LIMITS);
+    g.__cookie = tokens.ownkey;
+    assert.equal((await putLimits({ perMinute: 5, perDay: 50 })).status, 403);
+    g.__cookie = tokens.boss;
+    for (const bad of [{ perMinute: 0, perDay: 50 }, { perMinute: 1.5, perDay: 50 }, { perMinute: 10, perDay: 5 }, { perMinute: 5, perDay: 200_000 }, { perMinute: 5 }]) {
+      assert.equal((await putLimits(bad)).status, 422, JSON.stringify(bad));
+    }
+    assert.deepEqual(await getLimits(), DEFAULT_LIMITS, "nothing saved");
+  });
+
+  test("a new limit applies from the next message, and an account's own key isn't limited", async () => {
+    g.__cookie = tokens.boss;
+    assert.equal((await putLimits({ perMinute: 1, perDay: 100 })).status, 200);
+    assert.ok(await all("SELECT 1 FROM audit_events WHERE type = 'admin.ai_limits_set'"));
+    assert.equal(await chat(tokens.boss), 200);
+    assert.equal(await chat(tokens.boss), 429, "the second message this minute is refused");
+    assert.equal(await chat(tokens.ownkey), 200);
+    assert.equal(await chat(tokens.ownkey), 200, "own key: no limit");
+  });
+});

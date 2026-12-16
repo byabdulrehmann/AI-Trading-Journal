@@ -2,13 +2,13 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/server/auth";
 import { body, json } from "@/lib/server/http";
 import { audit } from "@/lib/server/repo/audit";
-import { costReport, getBudget, setBudget } from "@/lib/server/ai/usage";
+import { costReport, getBudget, getLimits, setBudget } from "@/lib/server/ai/usage";
 
 /** Administrators only: what the shared Anthropic key cost this month, by day, account and model, and the monthly budget. */
 export async function GET() {
   const user = await requireAdmin();
   if (user instanceof Response) return user;
-  return json({ ...(await costReport()), budgetUsd: await getBudget(), sharedKey: !!process.env.ANTHROPIC_API_KEY });
+  return json({ ...(await costReport()), budgetUsd: await getBudget(), limits: await getLimits(), sharedKey: !!process.env.ANTHROPIC_API_KEY });
 }
 
 /** Sets the monthly budget (null removes it). Administrators are emailed at 80% and 100% of it. */

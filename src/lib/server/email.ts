@@ -102,7 +102,7 @@ export const emails = {
     subject: level >= 1 ? `${BRAND}: the shared AI key is over this month's budget` : `${BRAND}: the shared AI key has used ${Math.round(level * 100)}% of this month's budget`,
     text: [
       `Estimated spend on the shared Anthropic key this month: $${spent.toFixed(2)} of a $${budget.toFixed(2)} budget.`,
-      "The key keeps working: nothing is stopped. To spend less, stop sharing the key, or lower the per-account limits.",
+      "The key keeps working: nothing is stopped. To spend less, stop sharing the key, or lower the message limits under Settings, AI cost.",
       "",
       `See who and what drives it under Settings, AI cost: ${appLink("/settings#ai-cost")}`,
     ].join("\n") + sign,

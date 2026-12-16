@@ -1032,9 +1032,48 @@ function AiBudget({ budget, spent, reload }: { budget: number | null; spent: num
   );
 }
 
+/** How many AI Coach messages each account may send on the shared key or the free models. Their own key: no limit. */
+function AiLimits({ limits, reload }: { limits: { perMinute: number; perDay: number }; reload: () => void }) {
+  const { toast } = useApp();
+  const [values, setValues] = useState({ perMinute: String(limits.perMinute), perDay: String(limits.perDay) });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    setErrors({});
+    try {
+      await api("/api/admin/ai-limits", { method: "PUT", json: { perMinute: Number(values.perMinute), perDay: Number(values.perDay) } });
+      toast({ message: "Message limits saved.", tone: "success" });
+      reload();
+    } catch (err) {
+      const fields = fieldErrors(err);
+      setErrors(Object.keys(fields).length ? fields : { perDay: err instanceof Error ? err.message : "Couldn't save the limits." });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const field = (name: "perMinute" | "perDay", label: string, max: number) => (
+    <Field label={label} error={errors[name]}>
+      {(p) => <input {...p} type="number" inputMode="numeric" min="1" max={max} step="1" className={inputClass} value={values[name]} onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))} required />}
+    </Field>
+  );
+  return (
+    <form onSubmit={(e) => (e.preventDefault(), void save())} className="space-y-2" data-testid="ai-limits">
+      <p className="text-[13.5px] font-medium text-ink">Coach messages per account</p>
+      <p className="text-[13px] text-ink-soft">For accounts on the shared key or the free models. An account using its own key has no limit. A new limit applies from the next message.</p>
+      {/* Top-aligned, with the button dropped by a label's height: an error under one field mustn't shift the other. */}
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,9rem)_minmax(0,9rem)_auto] sm:items-start">
+        {field("perMinute", "Per minute", 1000)}
+        {field("perDay", "Per day", 100000)}
+        <div className="grid sm:block sm:pt-6"><Button type="submit" disabled={busy}>Save limits</Button></div>
+      </div>
+    </form>
+  );
+}
+
 /** Administrators only: what the shared Anthropic key costs, and who and what drives it. */
 function AiCost() {
-  const { data, error, reload } = useFetch<{ thisMonth: CostRow; lastMonth: CostRow; days: ({ day: string } & CostRow)[]; users: ({ userId: number | null; email: string | null } & CostRow)[]; models: ({ model: string } & CostRow)[]; replies: { provider: string; count: number }[]; budgetUsd: number | null; sharedKey: boolean }>("/api/admin/ai-cost");
+  const { data, error, reload } = useFetch<{ thisMonth: CostRow; lastMonth: CostRow; days: ({ day: string } & CostRow)[]; users: ({ userId: number | null; email: string | null } & CostRow)[]; models: ({ model: string } & CostRow)[]; replies: { provider: string; count: number }[]; budgetUsd: number | null; limits: { perMinute: number; perDay: number }; sharedKey: boolean }>("/api/admin/ai-cost");
   const peak = Math.max(0, ...(data?.days.map((d) => d.costUsd) ?? []));
   const table = "w-full text-[13px] [&_td]:py-1.5 [&_th]:pb-1 [&_th]:text-left [&_th]:font-medium [&_th]:text-muted [&_td:not(:first-child)]:text-right [&_th:not(:first-child)]:text-right";
   return (
@@ -1057,6 +1096,7 @@ function AiCost() {
             ))}
           </div>
           <AiBudget budget={data.budgetUsd} spent={data.thisMonth.costUsd} reload={reload} />
+          <AiLimits key={`${data.limits.perMinute}/${data.limits.perDay}`} limits={data.limits} reload={reload} />
           {data.thisMonth.unpriced + data.lastMonth.unpriced > 0 && <Notice tone="warn">{"Some requests used a model with no known price and aren't in these totals. Add it to the price list in src/lib/server/ai/usage.ts."}</Notice>}
 
           {data.days.length > 0 && (
@@ -1192,7 +1232,7 @@ interface AdminUser {
 }
 
 /** Administrators only: every account, how much it's used, and what an admin may do to it. Never journal contents. */
-interface AdminEvent { id: number; at: string; by: string | null; action: string; target: string | null; detail: { budgetUsd?: number | null } }
+interface AdminEvent { id: number; at: string; by: string | null; action: string; target: string | null; detail: { budgetUsd?: number | null; perMinute?: number; perDay?: number } }
 
 /** Administrators only: who changed how the site runs, newest first. Read-only: the record can't be edited here. */
 function AdminActivity() {
@@ -1214,7 +1254,10 @@ function AdminActivity() {
       setBusy(false);
     }
   };
-  const budget = (e: AdminEvent) => ("budgetUsd" in e.detail ? (e.detail.budgetUsd ? `: ${money(e.detail.budgetUsd)} a month` : ": removed") : "");
+  const budget = (e: AdminEvent) =>
+    "budgetUsd" in e.detail ? (e.detail.budgetUsd ? `: ${money(e.detail.budgetUsd)} a month` : ": removed")
+    : e.detail.perDay ? `: ${e.detail.perMinute} a minute, ${e.detail.perDay.toLocaleString("en-US")} a day`
+    : "";
   return (
     <Section
       id="admin-activity"

@@ -11,6 +11,7 @@ import { addMessage, conversationExists, createConversation, listMessages } from
 import { getSettings, updateSettings } from "@/lib/server/repo/settings";
 import { recordActivity } from "@/lib/server/repo/activity";
 import { BRAND } from "@/lib/brand";
+import { getLimits } from "@/lib/server/ai/usage";
 
 const Body = z.object({
   conversationId: z.number().int().positive().nullable().default(null),
@@ -27,8 +28,6 @@ const RECORDS = 8;
 const BROWSER_RECORDS = 4;
 // One reply at a time per person. Accounts on the owner's shared key also get a ceiling per minute and per day;
 // with their own key, they pay for what they use.
-const PER_MINUTE = 30;
-const PER_DAY = 500;
 const answering = new Set<number>();
 const OVERALL_TIMEOUT_MS = 120_000;
 
@@ -57,8 +56,9 @@ async function answer(req: Request, user: User) {
   if (data.conversationId && !await conversationExists(user.id, data.conversationId)) return fail("Conversation not found.", 404);
   if (answering.has(user.id)) return fail(`${BRAND} is still answering your last message.`, 429);
   if ((await keyFor(user.id))?.own !== true) {
-    if (await rateLimited(`ai-minute:${user.id}`, PER_MINUTE, 60_000)) return fail("That's a lot of messages in a minute. Wait a moment and try again.", 429);
-    if (await rateLimited(`ai-day:${user.id}`, PER_DAY, 86_400_000)) return fail(`You've reached today's limit of ${PER_DAY} messages.`, 429);
+    const { perMinute, perDay } = await getLimits();
+    if (await rateLimited(`ai-minute:${user.id}`, perMinute, 60_000)) return fail("That's a lot of messages in a minute. Wait a moment and try again.", 429);
+    if (await rateLimited(`ai-day:${user.id}`, perDay, 86_400_000)) return fail(`You've reached today's limit of ${perDay} messages.`, 429);
   }
 
   answering.add(user.id);
