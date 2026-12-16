@@ -20,7 +20,7 @@ first user who needs it:
 
 | Variable | What |
 |---|---|
-| `DATABASE_URL` | Postgres connection string |
+| `DATABASE_URL` | Postgres connection string. The database needs the **pgvector** extension (Neon has it; the compose file's `pgvector/pgvector:pg17` image has it). The first start runs `CREATE EXTENSION vector`, which needs a role allowed to create extensions (Neon's default owner role is). |
 | `ENCRYPTION_KEY` | 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts the API keys users store. **Keep a copy in your password manager**: losing it makes those keys unreadable. Moving the old journal over: use the contents of its old `master.key`. |
 | `S3_BUCKET`, `S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` | Uploads and imported statements (R2: region `auto`) |
 | `SITE_URL` | The public address, e.g. `https://app.example.com` |
@@ -77,6 +77,13 @@ GitHub Actions secrets. Never in git, chat, tickets or screenshots.
    backup workflow by hand.
 4. **Rolling back**: `git checkout <previous tag> && docker compose --profile https up -d --build`. If the release
    had a migration, the old code may not understand the new schema: restore the backup taken before it instead.
+
+**Coach evals before a ship**: run *Actions → Evals (live model) → Run workflow*. It needs the repository secret
+`ANTHROPIC_API_KEY` (a key for the evals, kept apart from production's), costs a few cents a run, and fails below a
+90% pass rate. The scripted evals already ran in CI.
+
+**Coach guides**: put Markdown files in `content/kb/` (see its README) and deploy. The daily job indexes new and
+changed pages; nothing else to do.
 
 Tag each production release (`git tag v1.2.0 && git push --tags`) so there's always a known version to return to.
 

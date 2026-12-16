@@ -60,7 +60,12 @@ flowchart TB
     subgraph COACH["AI Coach"]
       coachUI["Coach chat, memory, model<br/>jarvis/, useJarvisChat.ts"]
       chatAPI["Chat API<br/>jarvis/chat/route.ts<br/>limits: 30/min, 500/day"]
-      rag["Record retrieval<br/>rag.ts: search + MiniLM"]
+      pipeline["Coach pipeline<br/>pipeline.ts: guard → mask →<br/>retrieve → cache → gateway →<br/>output checks → trace"]
+      guard["Input guard, PII masking,<br/>output checks<br/>guard/"]
+      rag["Retrieval (RAG)<br/>rag.ts: chunks, MiniLM, pgvector,<br/>help + guides, daily re-index"]
+      cache["Answer cache<br/>cache.ts: exact + similar"]
+      gateway["Model gateway<br/>gateway.ts: timeout, retry,<br/>breaker, fallback"]
+      traces["Traces<br/>trace.ts → Admin → AI cost"]
       context["Coach context<br/>context.ts, prompt.ts"]
       registry["AI providers + keys<br/>registry.ts, key.ts"]
       voiceAPI["Voice API<br/>voice/, voice.ts"]
@@ -142,9 +147,11 @@ flowchart TB
   news --> data
 
   coachUI --> chatAPI
-  chatAPI --> rag --> journalRepo
-  chatAPI --> context --> metrics
-  chatAPI --> registry --> ai
+  chatAPI --> pipeline
+  pipeline --> guard & cache & traces
+  pipeline --> rag --> journalRepo
+  pipeline --> context --> metrics
+  pipeline --> gateway --> registry --> ai
   coachUI -.->|"if chosen"| webllm -.-> hf
   coachUI --> voiceAPI --> voice
 
@@ -170,6 +177,36 @@ flowchart TB
 
   classDef missing stroke-dasharray: 5 5,stroke:#b4232a,color:#b4232a;
 ```
+
+## The coach pipeline
+
+Every coach message goes through `src/lib/server/ai/pipeline.ts`, in this order:
+
+1. **Input guard** (`guard/input.ts`): strips hidden characters, blocks prompt injection (scored rules), and answers
+   out-of-scope questions (trade calls, price predictions, medical, legal, other accounts) with a polite refusal in the
+   question's language, without calling a model.
+2. **Masking** (`guard/pii.ts`): emails, phone numbers, cards, IBANs, ID numbers, IPs, account logins and secrets in
+   the question, the records and the history become placeholders like `[EMAIL_1]` before anything reaches a model.
+   Placeholders are never filled back in.
+3. **Retrieval** (`rag.ts`): the account's records plus the shared help pages (`content/help`) and guides
+   (`content/kb`), split into chunks, embedded with MiniLM on the server and searched with pgvector and full-text
+   search together. Changed chunks are re-embedded on each question and by a daily job.
+4. **Cache** (`cache.ts`): the same question, or one with nearly the same meaning (cosine ≥ 0.96), over the same
+   records, prompt version and model, gets the stored answer. Per account, 7 days, 200 answers each.
+5. **Gateway** (`gateway.ts`): first-token timeout, up to 2 retries with backoff before the first token, a circuit
+   breaker per model kept in the database (5 failures in 60 s opens it for 30 s), then a cheaper model of the same
+   provider and the other configured providers. The user is told when a fallback answered.
+6. **Output checks** (`guard/output.ts`): schema, personal data, invented trade citations, trade instructions, prompt
+   leaks and the reply's language. A broken reply gets one rewrite, then a safe message; the client swaps the streamed
+   text for it.
+7. **Trace** (`trace.ts`): one `ai_traces` row per request with stage timings, tokens, cost, cache and guard outcomes,
+   never the conversation. *Admin → AI cost → AI pipeline* reads them; prompt samples (masked, 7 days) are off unless
+   an admin turns them on.
+
+**Evals** (`evals/run.ts`) run the whole pipeline against a seeded journal: answers from the trader's own rules and
+the right trade, refusals, the question's language, no personal data, injection, cache, fallback. `npm run evals` uses
+a scripted model and blocks every push in CI; `npm run evals:live` uses the real model with a judge, from the
+*Evals (live model)* workflow.
 
 ## Who controls what
 
