@@ -108,6 +108,16 @@ Tag each production release (`git tag v1.2.0 && git push --tags`) so there's alw
   ```
   Point a staging copy at it, check it, then switch production's `DATABASE_URL`.
 - **Drill**: once a quarter, do the restore above for real and time it.
+- **A self-hosted database** (for example Postgres in Docker on one computer) has no backup workflow. Set
+  `LOCAL_BACKUP_DIR` to a folder outside the project, and `PG_BIN` to the folder holding `pg_dump` and `pg_restore`
+  when they aren't on `PATH`. The server then dumps the database there once a day, reads each dump back with
+  `pg_restore --list` before it counts, keeps the newest 14, and shows the result as the backup row on System status.
+  Restore one into a new database, never over the live one:
+  ```sh
+  docker exec journal-db psql -U journal -d postgres -c "CREATE DATABASE restored"
+  docker exec -i journal-db pg_restore --no-owner --exit-on-error -U journal -d restored < journal-YYYY-MM-DDTHH-MM.dump
+  ```
+  Check it, then point `DATABASE_URL` at `restored`.
 
 ## Rotating keys
 

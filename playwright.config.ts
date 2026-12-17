@@ -37,6 +37,7 @@ export default defineConfig({
       APP_PGLITE_DIR: path.join(process.env.E2E_DATA_DIR, "pglite"),
       // Empty, so a DATABASE_URL in .env.local can't point the tests at a real database (Next keeps a variable that is set).
       DATABASE_URL: "",
+      LOCAL_BACKUP_DIR: "", // and no daily dumps from the throwaway database
       APP_STORAGE_DIR: path.join(process.env.E2E_DATA_DIR, "storage"),
       ENCRYPTION_KEY: randomBytes(32).toString("base64"),
       // Account emails land as files here for the tests to read; links in them point at this server.

@@ -33,7 +33,7 @@ registerHooks({
   },
 });
 
-const { claim, closeDb, deleteSetting, run } = await import("./db");
+const { claim, closeDb, deleteSetting, putSetting, run } = await import("./db");
 const A = await import("./auth");
 const S = await import("./status");
 
@@ -184,6 +184,31 @@ describe("the backup check", () => {
       delete process.env.GITHUB_STATUS_TOKEN;
       delete process.env.GITHUB_REPOSITORY;
       globalThis.fetch = realFetch;
+    }
+  });
+
+  test("with LOCAL_BACKUP_DIR it reports the local backups instead, and a failed or late one is down", async () => {
+    process.env.LOCAL_BACKUP_DIR = path.join(dir, "backups");
+    const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+    try {
+      assert.equal((await backup()).state, "off", "PGlite can't be dumped with pg_dump");
+      process.env.DATABASE_URL = "postgres://journal@127.0.0.1:1/journal"; // only read by the check, never connected to
+      assert.equal((await backup()).state, "warn", "none yet");
+      await putSetting("backup:local:at", hoursAgo(3));
+      await putSetting("backup:local:size", String(5 * 1_048_576));
+      const ok = await backup();
+      assert.equal(ok.state, "ok");
+      assert.match(ok.detail, /5\.0 MB/);
+      await putSetting("backup:local:at", hoursAgo(40));
+      assert.match((await backup()).detail, /No local backup for 40 hours/);
+      await putSetting("backup:local:error", "pg_dump: not found");
+      const failed = await backup();
+      assert.equal(failed.state, "down");
+      assert.match(failed.detail, /pg_dump: not found/);
+    } finally {
+      delete process.env.LOCAL_BACKUP_DIR;
+      delete process.env.DATABASE_URL;
+      for (const k of ["at", "size", "error"]) await deleteSetting(`backup:local:${k}`);
     }
   });
 });

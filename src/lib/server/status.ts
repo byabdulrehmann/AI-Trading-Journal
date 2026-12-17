@@ -14,6 +14,7 @@ import { reindexAll } from "./ai/rag";
 import { pruneCache } from "./ai/cache";
 import { pruneSamples } from "./ai/trace";
 import { refreshCalendar } from "./news";
+import { lastLocalBackup } from "./backup";
 
 /**
  * Whether each part of the site is working, for administrators and for the scheduled check that emails them when
@@ -80,6 +81,15 @@ const BACKUP_LATE = 36 * 3_600_000; // nightly at 02:17 UTC, with room for one s
  */
 async function backups(): Promise<Check> {
   const base = { id: "backup", label: "Nightly backup" } as const;
+  if (process.env.LOCAL_BACKUP_DIR) {
+    const last = await lastLocalBackup();
+    const mb = last.bytes ? ` (${(last.bytes / 1_048_576).toFixed(1)} MB)` : "";
+    if (!process.env.DATABASE_URL) return { ...base, state: "off", detail: "Local backups need a Postgres DATABASE_URL." };
+    if (last.error) return { ...base, state: "down", detail: `The last local backup failed: ${last.error}`, at: last.at };
+    if (!last.at) return { ...base, state: "warn", detail: "No local backup yet: the first runs about a minute after the server starts.", at: null };
+    if (ago(last.at) > BACKUP_LATE) return { ...base, state: "down", detail: `No local backup for ${Math.floor(ago(last.at) / 3_600_000)} hours: is the server running?`, at: last.at };
+    return { ...base, state: "ok", detail: `Saved to this computer and read back${mb}.`, at: last.at };
+  }
   const token = process.env.GITHUB_STATUS_TOKEN;
   const repo = process.env.GITHUB_REPOSITORY;
   if (!token || !repo) return { ...base, state: "off", detail: "Not watched: set GITHUB_STATUS_TOKEN and GITHUB_REPOSITORY (docs/DEPLOY.md)." };

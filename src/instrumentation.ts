@@ -37,4 +37,6 @@ export async function register() {
   await (await import("@/lib/server/db")).one("SELECT 1");
   // Refreshes market data and emails the administrators when a part breaks; not in development, where nobody reads the mail.
   if (process.env.NODE_ENV === "production") (await import("@/lib/server/status")).startScheduledChecks();
+  // Daily dumps of a self-hosted database to a local folder, in development too: that is where the data lives today.
+  if (process.env.LOCAL_BACKUP_DIR && process.env.DATABASE_URL) (await import("@/lib/server/backup")).startLocalBackups();
 }
