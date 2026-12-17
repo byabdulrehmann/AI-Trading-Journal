@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import { seedJournal } from "./fixtures/journal";
+import { hotp } from "../src/lib/server/totp";
 
 export { expect };
 
@@ -10,6 +11,26 @@ export const PASSWORD = "correct horse battery";
 export const uniqueEmail = (who = "user") => `${who}-${Date.now()}-${++userCounter}@example.test`;
 /** The account first-run.spec.ts creates through the setup screen. */
 export const OWNER_EMAIL = "owner@example.test";
+
+/** The owner's authenticator secret and backup codes, saved by first-run.spec.ts when it sets up two-step sign-in. */
+export const TWO_STEP_FILE = () => path.join(process.env.E2E_DATA_DIR!, "owner-two-step.json");
+export const ownerTwoStep = () => JSON.parse(readFileSync(TWO_STEP_FILE(), "utf8")) as { secret: string; backupCodes: string[] };
+
+/**
+ * Passes the owner's two-step check in this page's session, as the owner would with their phone. A code works once, so
+ * when an earlier test already used this 30 seconds' code, it uses the next one, or waits for a fresh one.
+ */
+export async function asAdmin(page: Page) {
+  const { secret } = ownerTwoStep();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const step = Math.floor(Date.now() / 30000);
+    for (const s of [step, step + 1]) {
+      if ((await page.request.post("/api/auth/two-step", { data: { action: "verify", code: hotp(secret, s) } })).ok()) return;
+    }
+    await page.waitForTimeout(30000 - (Date.now() % 30000) + 500);
+  }
+  throw new Error("Couldn't pass the owner's two-step check.");
+}
 
 /** The server writes account emails here instead of sending them (APP_OUTBOX_DIR in playwright.config.ts). */
 const OUTBOX = path.join(process.env.E2E_DATA_DIR!, "outbox");

@@ -24,6 +24,8 @@ export interface User {
   name: string;
   isAdmin: boolean;
   emailVerified: boolean;
+  /** An administrator whose session still needs the authenticator code (see auth.ts). */
+  twoStep: "setup" | "code" | null;
 }
 
 interface JarvisRequest {

@@ -1,7 +1,9 @@
-import { expect, linkIn, newest, guarded as test, OWNER_EMAIL as email, PASSWORD } from "./helpers";
+import { writeFileSync } from "node:fs";
+import { expect, linkIn, newest, guarded as test, OWNER_EMAIL as email, PASSWORD, TWO_STEP_FILE } from "./helpers";
+import { hotp } from "../src/lib/server/totp";
 
 test("first-time setup creates an account, then sign out, wrong password and sign in", async ({ page, guard }) => {
-  guard.allow(/status of 401/, /status of 422/);
+  guard.allow(/status of 40[0139]/, /status of 422/);
 
   await page.goto("/");
   // An empty installation has nobody to sign in as, so sign-in sends you on to create the first account.
@@ -54,10 +56,33 @@ test("first-time setup creates an account, then sign out, wrong password and sig
   await page.reload();
   await expect(page.locator("aside").getByText("Owner", { exact: true })).toBeVisible();
 
-  // An address in ADMIN_EMAILS is an administrator only once its email is confirmed.
-  const isAdmin = async () => ((await (await page.request.get("/api/auth/me")).json()) as { user: { isAdmin: boolean } }).user.isAdmin;
-  expect(await isAdmin()).toBe(false);
+  // An address in ADMIN_EMAILS is an administrator only once its email is confirmed, and only with two-step sign-in.
+  const me = async () => ((await (await page.request.get("/api/auth/me")).json()) as { user: { isAdmin: boolean; twoStep: string | null } }).user;
+  expect(await me()).toMatchObject({ isAdmin: false, twoStep: null });
   await page.goto(linkIn(await newest(email, /Confirm your email/)));
   await expect(page.getByRole("heading", { name: "Email confirmed" })).toBeVisible();
-  expect(await isAdmin()).toBe(true);
+  expect(await me()).toMatchObject({ isAdmin: false, twoStep: "setup" });
+  expect((await page.request.get("/api/admin/status")).status()).toBe(403);
+
+  // The portal sends the administrator to set up an authenticator app first.
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/two-step$/);
+  await page.getByRole("button", { name: "Set up the app" }).click();
+  const secret = (await page.getByTestId("setup-key").textContent())!.replace(/\s/g, "");
+  expect(secret).toMatch(/^[A-Z2-7]{32}$/);
+  const code = page.getByLabel("6-digit code from the app");
+  await code.fill(hotp(secret, Math.floor(Date.now() / 30000) + 5));
+  await page.getByRole("button", { name: "Turn it on" }).click();
+  await expect(page.getByText(/That code didn't match/)).toBeVisible();
+  expect(await me()).toMatchObject({ isAdmin: false, twoStep: "setup" });
+  await code.fill(hotp(secret, Math.floor(Date.now() / 30000)));
+  await page.getByRole("button", { name: "Turn it on" }).click();
+  const backupCodes = await page.getByTestId("backup-codes").locator("output span").allTextContents();
+  expect(backupCodes).toHaveLength(10);
+  expect(new Set(backupCodes).size).toBe(10);
+  // The other tests pass the check the same way, with this secret (see asAdmin in helpers.ts).
+  writeFileSync(TWO_STEP_FILE(), JSON.stringify({ secret, backupCodes }));
+  await page.getByRole("button", { name: "I've saved them, open Admin" }).click();
+  await expect(page).toHaveURL(/\/admin\/status$/);
+  expect(await me()).toMatchObject({ isAdmin: true, twoStep: null });
 });

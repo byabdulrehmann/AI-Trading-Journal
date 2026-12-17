@@ -49,7 +49,7 @@ const service: Server = createServer((req, res) => {
 });
 
 const { closeDb, run } = await import("./db");
-const { authenticate, createUser } = await import("./auth");
+const { createUser, currentUser } = await import("./auth");
 const V = await import("./voice");
 const routes = { reference: await import("@/app/api/voice/reference/route"), speak: await import("@/app/api/voice/speak/route") };
 
@@ -64,7 +64,7 @@ const stored = () => readdirSync(path.join(dir, "storage", "voice"));
 
 async function signIn(id: number) {
   const token = randomBytes(16).toString("hex");
-  await run("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)", sha(Buffer.from(token)), id, new Date().toISOString(), "2999-01-01");
+  await run("INSERT INTO sessions (token_hash, user_id, created_at, expires_at, two_step_at) VALUES (?, ?, ?, ?, ?)", sha(Buffer.from(token)), id, new Date().toISOString(), "2999-01-01", new Date().toISOString());
   g.__cookie = token;
 }
 
@@ -73,7 +73,9 @@ before(async () => {
   port = (service.address() as { port: number }).port;
   admin = (await createUser("admin@example.test", "correct horse battery", "Admin")) as U;
   await run("UPDATE users SET email_verified_at = ? WHERE id = ?", new Date().toISOString(), admin.id); // admins need a confirmed email
-  admin = (await authenticate("admin@example.test", "correct horse battery"))!;
+  // Admin rights come with a session that passed two-step sign-in, not with the password alone.
+  await signIn(admin.id);
+  admin = (await currentUser())!;
   member = (await createUser("member@example.test", "correct horse battery", "Member")) as U;
 });
 after(async () => {

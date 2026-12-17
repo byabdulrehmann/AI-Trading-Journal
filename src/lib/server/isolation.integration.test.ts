@@ -41,7 +41,7 @@ const sessions: Record<number, string> = {};
 async function signIn(id: number) {
   const token = randomBytes(16).toString("hex");
   const hash = createHash("sha256").update(token).digest("hex");
-  await run("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)", hash, id, new Date().toISOString(), "2999-01-01");
+  await run("INSERT INTO sessions (token_hash, user_id, created_at, expires_at, two_step_at) VALUES (?, ?, ?, ?, ?)", hash, id, new Date().toISOString(), "2999-01-01", new Date().toISOString());
   sessions[id] = token;
 }
 const as = (id: number) => (g.__cookie = sessions[id]);

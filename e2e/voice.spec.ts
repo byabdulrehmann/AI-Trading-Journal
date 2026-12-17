@@ -1,10 +1,11 @@
-import { expect, open, signUp, test } from "./helpers";
+import { asAdmin, expect, open, signUp, test } from "./helpers";
 
 // 40 KB of WAV: enough to pass the size check. The e2e server has no voice service, so it's never spoken.
 const recording = { name: "me.wav", mimeType: "audio/wav", buffer: Buffer.concat([Buffer.from("RIFF\0\0\0\0WAVEfmt "), Buffer.alloc(40 * 1024)]) };
 
 test("coach voice: an administrator saves a recording only with consent, approves it, and without a service nobody hears it", async ({ page, guard }) => {
   guard.allow(/status of 404/);
+  await asAdmin(page);
   await open(page, "/admin/coach-voice");
   const box = page.getByTestId("coach-voice");
   await expect(box.getByText(/voice service isn't set up/)).toBeVisible();

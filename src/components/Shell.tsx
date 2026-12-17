@@ -280,7 +280,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
   const [collapsed, toggle] = useCollapsed();
 
-  if (isPublicPage(pathname)) {
+  // The authenticator check is a sign-in step: the sign-in pages' frame, not the journal's.
+  if (isPublicPage(pathname) || pathname === "/two-step") {
     return (
       <>
         {children}
@@ -357,7 +358,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               }
             />
           ))}
-          {user?.isAdmin && <div className="mt-2 border-t border-[var(--nav-line)] pt-2"><NavLink item={TO_ADMIN} pathname={pathname} onGo={close} /></div>}
+          {(user?.isAdmin || user?.twoStep) && <div className="mt-2 border-t border-[var(--nav-line)] pt-2"><NavLink item={TO_ADMIN} pathname={pathname} onGo={close} /></div>}
           </>
           )}
         </nav>

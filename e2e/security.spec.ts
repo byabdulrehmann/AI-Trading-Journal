@@ -1,5 +1,6 @@
 import type { APIRequestContext, APIResponse, Page } from "@playwright/test";
-import { expect, open, OWNER_EMAIL, PASSWORD, signUp, test, uniqueEmail } from "./helpers";
+import { asAdmin, expect, open, OWNER_EMAIL, ownerTwoStep, PASSWORD, signUp, test, uniqueEmail } from "./helpers";
+import { hotp } from "../src/lib/server/totp";
 
 /**
  * Abuse cases, run against the real server: no session, a forged session, and a second user aiming at the owner's
@@ -200,6 +201,7 @@ test("with new accounts turned off, sign-up is refused and says why; only an adm
   guard.allow(/status of 403/);
   const visitor = await playwright.request.newContext({ baseURL });
   try {
+    await asAdmin(page);
     await open(page, "/admin/signups");
     const toggle = page.getByRole("switch", { name: "Allow new accounts" });
     await expect(toggle).toBeChecked();
@@ -213,6 +215,7 @@ test("with new accounts turned off, sign-up is refused and says why; only an adm
     await expect(page.getByRole("button", { name: "Create account" })).toBeHidden();
   } finally {
     await page.request.post("/api/auth/login", { data: { email: OWNER_EMAIL, password: PASSWORD } });
+    await asAdmin(page);
     expect((await page.request.put("/api/signups", { data: { open: true } })).status()).toBe(200);
     await visitor.dispose();
   }
@@ -246,6 +249,7 @@ test("an account's AI key: never shown back, checked before saving; only an admi
   expect(Object.keys(status).sort()).toEqual(["free", "ownKey", "ownerHasKey", "ownerSharing", "using"]);
   expect(status.free).toEqual({ gemini: false, groq: false }); // flags only, never a key
   // The administrator's switch, in the admin portal.
+  await asAdmin(page);
   await open(page, "/admin/ai-cost");
   const share = page.getByTestId("share-key").getByRole("switch", { name: "Share the site's key with accounts that have none" });
   await expect(share).toBeChecked();
@@ -276,4 +280,58 @@ test("an account's AI key: never shown back, checked before saving; only an admi
   await open(page, "/settings");
   await expect(page.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("share-key")).toHaveCount(0);
+});
+
+test("admin rights wait for two-step sign-in in every new session; each code and each backup code works once", async ({ page, guard }) => {
+  guard.allow(/status of (400|403)/);
+  const me = async () => (await (await page.request.get("/api/auth/me")).json()).user as { isAdmin: boolean; twoStep: string | null };
+  const signIn = async () => expect((await page.request.post("/api/auth/login", { data: { email: OWNER_EMAIL, password: PASSWORD } })).status()).toBe(200);
+  const verify = (code: string) => page.request.post("/api/auth/two-step", { data: { action: "verify", code } });
+
+  // The fixture signed in afresh: the password alone opens the journal, not the portal or its data.
+  expect(await me()).toMatchObject({ isAdmin: false, twoStep: "code" });
+  const denied = await page.request.get("/api/admin/status");
+  expect(denied.status()).toBe(403);
+  expect((await denied.json()).twoStep).toBe("code");
+  expect(await (await page.request.get("/admin/users")).text()).not.toContain("AdminView");
+  await page.goto("/admin/users");
+  await expect(page).toHaveURL(/\/two-step$/);
+  await expect(page.getByRole("heading", { name: "Confirm it's you" })).toBeVisible();
+  expect((await verify("123456")).status()).toBe(400);
+
+  // A backup code opens it, once.
+  const { secret, backupCodes } = ownerTwoStep();
+  await page.getByLabel("Code").fill(backupCodes[0]);
+  await page.getByRole("button", { name: "Open the admin portal" }).click();
+  await expect(page).toHaveURL(/\/admin\/status$/);
+  expect(await me()).toMatchObject({ isAdmin: true, twoStep: null });
+  await signIn();
+  expect(await me()).toMatchObject({ isAdmin: false, twoStep: "code" });
+  expect((await verify(backupCodes[0])).status()).toBe(400);
+
+  // An app code opens it; the same code can't open another session.
+  let used: string | null = null;
+  for (let attempt = 0; attempt < 2 && !used; attempt++) {
+    const step = Math.floor(Date.now() / 30000);
+    for (const s of [step, step + 1]) {
+      if (!used && (await verify(hotp(secret, s))).ok()) used = hotp(secret, s);
+    }
+    if (!used) await page.waitForTimeout(30000 - (Date.now() % 30000) + 500);
+  }
+  expect(used).not.toBeNull();
+  expect(await me()).toMatchObject({ isAdmin: true });
+  await signIn();
+  expect((await verify(used!)).status()).toBe(400);
+
+  // Each pass and each wrong code is in the audit log.
+  await asAdmin(page);
+  const log = (await (await page.request.get("/api/admin/audit")).json()) as { events: { action: string }[] };
+  const actions = log.events.map((e) => e.action);
+  expect(actions).toContain("Passed two-step sign-in");
+  expect(actions).toContain("Entered a wrong two-step code");
+
+  // Someone who isn't an administrator doesn't get the page at all.
+  await signUp(page, "Not admin");
+  expect((await page.request.get("/api/auth/two-step")).status()).toBe(403);
+  expect((await page.request.post("/api/auth/two-step", { data: { action: "start" } })).status()).toBe(403);
 });

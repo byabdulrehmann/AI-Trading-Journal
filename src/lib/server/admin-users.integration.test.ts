@@ -37,9 +37,10 @@ async function call(p: string, method: "GET" | "PATCH" | "DELETE", body?: unknow
 
 const PASSWORD = "correct horse battery";
 const sessions: Record<number, string> = {};
-async function signIn(id: number) {
+/** A session that passed two-step sign-in just now, as an administrator's must for admin rights (stamp: null for one that hasn't). */
+async function signIn(id: number, stamp: string | null = new Date().toISOString()) {
   const token = randomBytes(16).toString("hex");
-  await run("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)", createHash("sha256").update(token).digest("hex"), id, new Date().toISOString(), "2999-01-01");
+  await run("INSERT INTO sessions (token_hash, user_id, created_at, expires_at, two_step_at) VALUES (?, ?, ?, ?, ?)", createHash("sha256").update(token).digest("hex"), id, new Date().toISOString(), "2999-01-01", stamp);
   sessions[id] = token;
 }
 const as = (id: number) => (g.__cookie = sessions[id]);
@@ -69,6 +70,20 @@ describe("the users list", () => {
     assert.equal((await call("admin/users/[id]", "PATCH", { action: "suspend" }, { id: String(other.id) })).status, 403);
     assert.equal((await call("admin/users/[id]", "DELETE", { confirm: other.email }, { id: String(other.id) })).status, 403);
     assert.equal((await one<{ suspended_at: string | null }>("SELECT suspended_at FROM users WHERE id = ?", other.id))?.suspended_at, null);
+  });
+
+  test("an administrator's session that hasn't passed two-step sign-in, or passed it over 12 hours ago, has no admin rights", async () => {
+    for (const stamp of [null, new Date(Date.now() - A.TWO_STEP_MS - 60000).toISOString()]) {
+      await signIn(boss.id, stamp);
+      as(boss.id);
+      const res = await call("admin/users", "GET");
+      assert.equal(res.status, 403);
+      assert.equal(res.json.twoStep, "setup");
+      assert.deepEqual(await A.currentUser().then((u) => [u?.isAdmin, u?.twoStep]), [false, "setup"]);
+    }
+    await signIn(boss.id);
+    as(boss.id);
+    assert.equal((await call("admin/users", "GET")).status, 200);
   });
 
   test("lists accounts with usage, and searches by email treating _ and % literally", async () => {

@@ -17,6 +17,11 @@ export interface User {
   emailVerified: boolean;
   /** An administrator suspended the account: it can't sign in, and its sessions and connector are refused. */
   suspended: boolean;
+  /**
+   * An administrator by email whose session hasn't passed the authenticator check lately: "setup" before they've added an
+   * app, "code" after. Until it's null, isAdmin is false, so every admin page, API and right waits for the code.
+   */
+  twoStep: "setup" | "code" | null;
 }
 
 export const COOKIE = "jarvis_session";
@@ -71,7 +76,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 type Row = Record<string, unknown>;
 /** From ADMIN_EMAILS, comma separated. */
@@ -79,7 +84,18 @@ const adminEmails = () => new Set((process.env.ADMIN_EMAILS ?? "").split(",").ma
 export const isAdminEmail = (email: string) => adminEmails().has(email.toLowerCase());
 /** Listed in ADMIN_EMAILS and confirmed: whoever only typed the address, without its inbox, gets no admin rights. */
 export const isAdmin = (email: string, emailVerifiedAt: unknown) => isAdminEmail(email) && !!emailVerifiedAt;
-const toUser = (r: Row): User => ({ id: r.id as number, email: r.email as string, name: r.name as string, isAdmin: isAdmin(r.email as string, r.email_verified_at), emailVerified: !!r.email_verified_at, suspended: !!r.suspended_at });
+/** How long one authenticator check keeps a session's admin rights. */
+export const TWO_STEP_MS = 12 * 3600000;
+const twoStepFresh = (at: unknown, t = Date.now()) => typeof at === "string" && t - Date.parse(at) < TWO_STEP_MS;
+/** Only currentUser's row carries the session's two_step_at; any other row gets no admin rights. */
+const toUser = (r: Row): User => {
+  const admin = isAdmin(r.email as string, r.email_verified_at);
+  const passed = admin && twoStepFresh(r.two_step_at);
+  return {
+    id: r.id as number, email: r.email as string, name: r.name as string, isAdmin: passed, emailVerified: !!r.email_verified_at, suspended: !!r.suspended_at,
+    twoStep: admin && !passed ? (r.totp_enabled_at ? "code" : "setup") : null,
+  };
+};
 
 export const userCount = async () => ((await one("SELECT COUNT(*) AS n FROM users")) as { n: number }).n;
 
@@ -90,7 +106,7 @@ export async function createUser(email: string, password: string, name: string):
     if ((await one("SELECT 1 FROM users WHERE lower(email) = lower(?)", email))) return "taken";
     const id = await insert("INSERT INTO users (email, name, password_hash, created_at) VALUES (?, ?, ?, ?)", email, name, hash, now());
     await audit(id, "user.created", "user", id);
-    return { id, email, name, isAdmin: false, emailVerified: false, suspended: false };
+    return { id, email, name, isAdmin: false, emailVerified: false, suspended: false, twoStep: null };
   }).catch((err) => {
     // Two signups for one email at the same moment: the unique index stops the second.
     if ((err as { code?: string }).code === "23505") return "taken" as const;
@@ -171,7 +187,7 @@ export async function currentUser(): Promise<User | null> {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const hash = hashToken(token);
-  const row = (await one("SELECT u.*, s.created_at AS session_created, s.expires_at AS session_expires FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended_at IS NULL", hash, now())) as Row | undefined;
+  const row = (await one("SELECT u.*, s.created_at AS session_created, s.expires_at AS session_expires, s.two_step_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.suspended_at IS NULL", hash, now())) as Row | undefined;
   if (!row) return null;
   const deadline = nextDeadline(row.session_created as string, row.session_expires as string, Date.now());
   if (deadline) (await run("UPDATE sessions SET expires_at = ? WHERE token_hash = ?", deadline, hash));
@@ -235,6 +251,7 @@ export async function requireUser(): Promise<User | Response> {
 export async function requireAdmin(): Promise<User | Response> {
   const user = await requireUser();
   if (user instanceof Response || user.isAdmin) return user;
+  if (user.twoStep) return Response.json({ error: "Confirm it's you with your authenticator app first.", twoStep: user.twoStep }, { status: 403 });
   return Response.json({ error: "Only an administrator can do that." }, { status: 403 });
 }
 
@@ -263,12 +280,12 @@ export const clearRateLimit = async (key: string) => (await run("DELETE FROM rat
 
 // 32 symbols, so each random byte maps without bias; no I, O, 0 or 1 to misread.
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-/** Four groups of five: 100 random bits, written like ABCDE-FGHJK-LMNPQ-RSTUV. */
-function makeRecoveryCode(): string {
-  const raw = [...randomBytes(20)].map((b) => CODE_ALPHABET[b % 32]).join("");
+/** Groups of five, 25 random bits each; four by default (100 bits), written like ABCDE-FGHJK-LMNPQ-RSTUV. */
+export function makeRecoveryCode(groups = 4): string {
+  const raw = [...randomBytes(groups * 5)].map((b) => CODE_ALPHABET[b % 32]).join("");
   return raw.match(/.{5}/g)!.join("-");
 }
-const codeHash = (code: string) => hashToken(code.toUpperCase().replace(/[^A-Z0-9]/g, ""));
+export const codeHash = (code: string) => hashToken(code.toUpperCase().replace(/[^A-Z0-9]/g, ""));
 
 /** Replaces the user's recovery code; the old one stops working. The code is returned once and never stored. */
 export async function issueRecoveryCode(userId: number): Promise<string> {

@@ -1,4 +1,4 @@
-import { dialog, expect, loadJournal, open, rows, test } from "./helpers";
+import { asAdmin, dialog, expect, loadJournal, open, rows, test } from "./helpers";
 import type { Page } from "@playwright/test";
 
 test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
@@ -78,6 +78,7 @@ test.describe("every page at every width", () => {
   test("nothing sticks out of the screen or its card, and the Avg win/loss bar sits beside its value", async ({ page }) => {
     test.setTimeout(600_000);
     await loadJournal(page);
+    await asAdmin(page);
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
       for (const path of PAGES) {

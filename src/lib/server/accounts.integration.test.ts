@@ -51,9 +51,10 @@ describe("administrators", () => {
     assert.equal((await signIn("boss@example.test")).isAdmin, false);
     await A.sendVerification(boss);
     assert.equal(await A.verifyEmail(lastLink().token), true);
-    assert.equal((await signIn("boss@example.test")).isAdmin, true);
+    // Confirmed: an administrator, but no rights until this session passes two-step sign-in (two-step.ts).
+    assert.deepEqual(await signIn("boss@example.test").then((u) => [u.isAdmin, u.twoStep]), [false, "setup"]);
     await run("UPDATE users SET email_verified_at = ? WHERE id = ?", new Date().toISOString(), first.id);
-    assert.equal((await signIn("first@example.test")).isAdmin, false, "confirming doesn't make an unlisted address an admin");
+    assert.deepEqual(await signIn("first@example.test").then((u) => [u.isAdmin, u.twoStep]), [false, null], "confirming doesn't make an unlisted address an admin");
     assert.equal(A.isAdminEmail("OTHER-ADMIN@example.test"), true);
     assert.equal(A.isAdminEmail("someone@example.test"), false);
   });

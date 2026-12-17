@@ -56,7 +56,7 @@ before(async () => {
     await run("UPDATE users SET email_verified_at = ? WHERE id = ?", new Date().toISOString(), u.id); // admins need a confirmed email
     ids[name] = u.id;
     tokens[name] = randomBytes(16).toString("hex");
-    await run("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)", createHash("sha256").update(tokens[name]).digest("hex"), u.id, new Date().toISOString(), "2999-01-01");
+    await run("INSERT INTO sessions (token_hash, user_id, created_at, expires_at, two_step_at) VALUES (?, ?, ?, ?, ?)", createHash("sha256").update(tokens[name]).digest("hex"), u.id, new Date().toISOString(), "2999-01-01", new Date().toISOString());
   }
   await saveOwnKey(ids.ownkey, "sk-ant-their-own-key");
 });

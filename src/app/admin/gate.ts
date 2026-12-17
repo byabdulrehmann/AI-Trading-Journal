@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { currentUser } from "@/lib/server/auth";
 
 /**
@@ -7,5 +7,8 @@ import { currentUser } from "@/lib/server/auth";
  * non-admin. The admin APIs check again on their own (requireAdmin): this guards the pages, they guard the data.
  */
 export async function adminOnly() {
-  if (!(await currentUser())?.isAdmin) notFound();
+  const user = await currentUser();
+  // An administrator whose session hasn't passed the authenticator check: the check first, then the portal.
+  if (user?.twoStep) redirect("/two-step");
+  if (!user?.isAdmin) notFound();
 }
