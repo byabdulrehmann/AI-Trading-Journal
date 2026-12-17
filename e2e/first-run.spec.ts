@@ -77,7 +77,9 @@ test("first-time setup creates an account, then sign out, wrong password and sig
   expect(await me()).toMatchObject({ isAdmin: false, twoStep: "setup" });
   await code.fill(hotp(secret, Math.floor(Date.now() / 30000)));
   await page.getByRole("button", { name: "Turn it on" }).click();
-  const backupCodes = await page.getByTestId("backup-codes").locator("output span").allTextContents();
+  const codeList = page.getByTestId("backup-codes").locator("output span");
+  await expect(codeList).toHaveCount(10); // allTextContents() reads at once and doesn't wait for the reply
+  const backupCodes = await codeList.allTextContents();
   expect(backupCodes).toHaveLength(10);
   expect(new Set(backupCodes).size).toBe(10);
   // The other tests pass the check the same way, with this secret (see asAdmin in helpers.ts).
