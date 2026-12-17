@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useStored } from "@/lib/client/use-stored";
 import type { Analytics } from "@/lib/client/analytics";
 import { currencySymbol, dateTime, money, pct, profitFactorText } from "@/lib/client/format";
@@ -346,7 +346,13 @@ export function CumulativeCard({ data, display, dayHref, brush, rangeActive, cle
   const series = useMemo(() => cumulativeByDay(data.periods.day), [data.periods.day]);
   const [box, { width }] = useBoxSize<HTMLDivElement>({ width: 520, height: 0 });
   const height = 290;
-  const [drag, setDrag] = useState<{ a: number; b: number } | null>(null);
+  const [drag, setDragState] = useState<{ a: number; b: number } | null>(null);
+  // Handlers read the ref: a closure from a late render could revive a drag that already ended.
+  const dragRef = useRef<{ a: number; b: number } | null>(null);
+  const setDrag = (d: { a: number; b: number } | null) => {
+    dragRef.current = d;
+    setDragState(d);
+  };
   const { active, setActive, focusProps } = useScrub(series.length, (i) => router.push(dayHref(series[i].key)));
   const vals = series.map((p) => p.cum);
   const min = Math.min(0, ...vals);
@@ -394,12 +400,13 @@ export function CumulativeCard({ data, display, dayHref, brush, rangeActive, cle
               onPointerMove={(e) => {
                 const i = at(e);
                 setActive(i);
-                if (drag) setDrag({ ...drag, b: i });
+                if (dragRef.current && e.buttons) setDrag({ ...dragRef.current, b: i });
               }}
               onPointerUp={(e) => {
                 const i = at(e);
-                if (drag && Math.abs(drag.a - i) >= 1) {
-                  const [a, b] = [Math.min(drag.a, i), Math.max(drag.a, i)];
+                const d = dragRef.current;
+                if (d && Math.abs(d.a - i) >= 1) {
+                  const [a, b] = [Math.min(d.a, i), Math.max(d.a, i)];
                   brush(series[a].key, series[b].key);
                 } else router.push(dayHref(series[i].key));
                 setDrag(null);
