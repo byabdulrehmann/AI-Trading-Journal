@@ -69,6 +69,10 @@ test("first-time setup creates an account, then sign out, wrong password and sig
   await expect(page).toHaveURL(/\/two-step$/);
   await page.getByRole("button", { name: "Set up the app" }).click();
   const secret = (await page.getByTestId("setup-key").textContent())!.replace(/\s/g, "");
+  // The QR code is an image made on the server, and it has actually loaded (a broken image has no width).
+  const qr = page.getByTestId("setup-qr");
+  await expect(qr).toHaveAttribute("src", /^data:image\/gif;base64,/);
+  expect(await qr.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(100);
   expect(secret).toMatch(/^[A-Z2-7]{32}$/);
   const code = page.getByLabel("6-digit code from the app");
   await code.fill(hotp(secret, Math.floor(Date.now() / 30000) + 5));

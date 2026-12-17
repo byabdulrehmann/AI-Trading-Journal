@@ -61,11 +61,11 @@ function EnterCode() {
 }
 
 function Setup() {
-  const [secret, setSecret] = useState<{ secret: string; uri: string } | null>(null);
+  const [secret, setSecret] = useState<{ secret: string; uri: string; qr: string } | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const start = () => api<{ secret: string; uri: string }>("/api/auth/two-step", { method: "POST", json: { action: "start" } }).then(setSecret, (e: Error) => setError(e.message));
+  const start = () => api<{ secret: string; uri: string; qr: string }>("/api/auth/two-step", { method: "POST", json: { action: "start" } }).then(setSecret, (e: Error) => setError(e.message));
   const copy = (text: string) => navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false));
 
   if (codes) {
@@ -97,11 +97,13 @@ function Setup() {
   }
 
   return (
-    <AuthFrame title="Add this account to the app" intro="In the app, add an account and choose to enter a setup key. Then type the 6-digit code it shows." footer={footer}>
+    <AuthFrame title="Add this account to the app" intro="In the app, add an account and scan this code, or choose to enter the setup key. Then type the 6-digit code it shows." footer={footer}>
       <div className="space-y-4">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a data URL made on the server; next/image has nothing to optimise */}
+        <img src={secret.qr} alt="QR code that adds this account to your authenticator app" className="mx-auto block h-auto max-w-full rounded-control [image-rendering:pixelated]" data-testid="setup-qr" />
         <div>
-          <p className="mb-1.5 text-[13px] font-medium text-ink">Setup key</p>
-          <output className="block rounded-control border border-line-strong bg-surface px-3 py-3 text-center font-mono text-[15px] tracking-[0.08em] text-ink select-all break-all" aria-label="Setup key" data-testid="setup-key">
+          <p className="mb-1.5 text-[13px] font-medium text-ink">Or enter the setup key</p>
+          <output className="block rounded-control border border-line-strong bg-surface px-3 py-3 text-center font-mono text-[15px] tracking-[0.08em] text-ink select-all" aria-label="Setup key" data-testid="setup-key">
             {secret.secret.match(/.{1,4}/g)!.join(" ")}
           </output>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">

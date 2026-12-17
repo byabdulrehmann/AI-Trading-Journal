@@ -5,6 +5,7 @@ import { decrypt, encrypt } from "./crypto";
 import { now, one, run, tx } from "./db";
 import { audit } from "./repo/audit";
 import { BRAND } from "../brand";
+import qrcode from "qrcode-generator";
 import { matchStep, newSecret, otpauthUri } from "./totp";
 
 /**
@@ -32,12 +33,21 @@ async function claimStep(userId: number, step: number): Promise<boolean> {
 }
 
 /** A new secret for the app to add; replaces any earlier unfinished one. Refused once two-step is on. */
-export async function startSetup(user: User): Promise<{ secret: string; uri: string } | null> {
+export async function startSetup(user: User): Promise<{ secret: string; uri: string; qr: string } | null> {
   const row = await load(user.id);
   if (!row || row.totp_enabled_at) return null;
   const secret = newSecret();
   await run("UPDATE users SET totp_cipher = ?, totp_last_step = NULL WHERE id = ?", encrypt(secret), user.id);
-  return { secret, uri: otpauthUri(secret, row.email, BRAND) };
+  const uri = otpauthUri(secret, row.email, BRAND);
+  return { secret, uri, qr: qrImage(uri) };
+}
+
+/** The link as a QR code image (a GIF data URL), drawn here so the secret never goes to an outside service. */
+export function qrImage(text: string): string {
+  const qr = qrcode(0, "M");
+  qr.addData(text);
+  qr.make();
+  return qr.createDataURL(4); // 4px modules, shown at natural size; the default margin is the 4-module quiet zone scanners need
 }
 
 export type CheckResult = { ok: true; backupCodes?: string[] } | { ok: false; status: number; error: string };
